@@ -1,0 +1,245 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { Mic, MicOff, Sparkles } from "lucide-react";
+
+interface SpeechRecognitionInstance {
+  continuous: boolean;
+  interimResults: boolean;
+  lang: string;
+  onresult: ((event: { resultIndex: number; results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
+  onerror: (() => void) | null;
+  onend: (() => void) | null;
+  start: () => void;
+  stop: () => void;
+}
+
+interface WindowWithSpeech extends Window {
+  SpeechRecognition?: new () => SpeechRecognitionInstance;
+  webkitSpeechRecognition?: new () => SpeechRecognitionInstance;
+}
+
+interface SmartInputProps {
+  id?: string;
+  value: string;
+  onChange: (value: string) => void;
+  placeholder?: string;
+  contextBody?: string;
+  contextTopics?: string[];
+  minPolishChars?: number;
+}
+
+export function SmartInput({
+  id,
+  value,
+  onChange,
+  placeholder,
+  contextBody = "",
+  contextTopics,
+  minPolishChars = 5,
+}: SmartInputProps) {
+  const [listening, setListening] = useState(false);
+  const [voiceSupported, setVoiceSupported] = useState(false);
+  const [polishing, setPolishing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [suggestion, setSuggestion] = useState<string | null>(null);
+  const recognitionRef = useRef<SpeechRecognitionInstance | null>(null);
+
+  useEffect(() => {
+    const win = window as WindowWithSpeech;
+    const supported = Boolean(win.SpeechRecognition || win.webkitSpeechRecognition);
+    const timer = setTimeout(() => setVoiceSupported(supported), 0);
+    return () => {
+      clearTimeout(timer);
+      recognitionRef.current?.stop();
+    };
+  }, []);
+
+  const toggleVoice = () => {
+    setError(null);
+    if (listening) {
+      recognitionRef.current?.stop();
+      setListening(false);
+      return;
+    }
+
+    const win = window as WindowWithSpeech;
+    const SpeechRec = win.SpeechRecognition || win.webkitSpeechRecognition;
+    if (!SpeechRec) {
+      setError("Voice input is not supported in this browser.");
+      return;
+    }
+
+    const recognition = new SpeechRec();
+    recognition.continuous = false;
+    recognition.interimResults = false;
+    recognition.lang = "en-US";
+
+    recognition.onresult = (event) => {
+      let transcript = "";
+      for (let i = event.resultIndex; i < event.results.length; i += 1) {
+        transcript += event.results[i][0]?.transcript ?? "";
+      }
+      const clean = transcript.trim();
+      if (clean) {
+        onChange(value.trim() ? `${value.trimEnd()} ${clean}` : clean);
+      }
+    };
+
+    recognition.onerror = () => {
+      setListening(false);
+      setError("Microphone access denied or unavailable.");
+    };
+
+    recognition.onend = () => {
+      setListening(false);
+      recognitionRef.current = null;
+    };
+
+    recognitionRef.current = recognition;
+    setListening(true);
+    try {
+      recognition.start();
+    } catch {
+      setListening(false);
+      setError("Could not start voice input.");
+    }
+  };
+
+  const handlePolish = async () => {
+    if (value.trim().length < minPolishChars) return;
+    setPolishing(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/ai/assist", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "improve_title",
+          title: value.trim(),
+          body: contextBody.trim(),
+          ...(contextTopics?.length ? { topics: contextTopics } : {}),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data?.message ?? "Could not improve title.");
+        return;
+      }
+      if (data?.suggestion) setSuggestion(data.suggestion);
+    } catch {
+      setError("Network error while contacting Quovra AI.");
+    } finally {
+      setPolishing(false);
+    }
+  };
+
+  const canPolish = value.trim().length >= minPolishChars;
+
+  return (
+    <div className="space-y-2">
+      <div className="overflow-hidden rounded-xl border border-slate-200 bg-white focus-within:border-indigo-500 focus-within:ring-2 focus-within:ring-indigo-100 transition">
+        <input
+          id={id}
+          type="text"
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          placeholder={placeholder}
+          className="block w-full bg-transparent px-3.5 py-2.5 text-sm outline-none placeholder:text-slate-400"
+        />
+
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 bg-slate-50/80 px-3 py-1.5">
+          <div className="flex items-center gap-1.5">
+            {voiceSupported && (
+              <button
+                type="button"
+                onClick={toggleVoice}
+                aria-label={listening ? "Stop voice input" : "Start voice input"}
+                className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium transition cursor-pointer ${
+                  listening
+                    ? "bg-red-500 text-white animate-pulse"
+                    : "border border-slate-200 bg-white text-slate-700 hover:border-indigo-300 hover:text-indigo-700"
+                }`}
+              >
+                {listening ? (
+                  <>
+                    <MicOff className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Listening… Stop</span>
+                  </>
+                ) : (
+                  <>
+                    <Mic className="h-3.5 w-3.5 text-indigo-600" aria-hidden="true" />
+                    <span>Voice</span>
+                  </>
+                )}
+              </button>
+            )}
+
+            <button
+              type="button"
+              disabled={polishing || !canPolish}
+              onClick={handlePolish}
+              aria-label="Polish title with Quovra AI"
+              title={
+                canPolish
+                  ? "Improve title using full post context"
+                  : `Write at least ${minPolishChars} characters to polish`
+              }
+              className="inline-flex items-center gap-1.5 rounded-full border border-indigo-200 bg-white px-2.5 py-1 text-xs font-medium text-indigo-700 hover:bg-indigo-600 hover:text-white hover:border-indigo-600 disabled:opacity-45 disabled:hover:bg-white disabled:hover:text-indigo-700 disabled:cursor-not-allowed transition cursor-pointer"
+            >
+              <Sparkles
+                className={`h-3.5 w-3.5 ${polishing ? "animate-spin" : ""}`}
+                aria-hidden="true"
+              />
+              <span>{polishing ? "Polishing…" : "Polish with AI"}</span>
+            </button>
+          </div>
+
+          <span className="hidden sm:inline text-[11px] text-slate-400">
+            {canPolish ? "Review before applying" : `${minPolishChars}+ chars to polish`}
+          </span>
+        </div>
+      </div>
+
+      {error && (
+        <p className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+          {error}
+        </p>
+      )}
+
+      {suggestion && (
+        <div className="rounded-xl border border-indigo-100 bg-indigo-50/40 p-3.5 space-y-2 text-xs">
+          <p className="font-semibold text-indigo-700">✨ Suggested title</p>
+          <p className="text-sm font-medium text-slate-900">{suggestion}</p>
+          <div className="flex flex-wrap items-center gap-2.5 pt-1">
+            <button
+              type="button"
+              onClick={() => {
+                onChange(suggestion);
+                setSuggestion(null);
+              }}
+              className="rounded-full bg-indigo-600 px-3 py-1 text-[11px] font-semibold text-white hover:bg-indigo-700 cursor-pointer"
+            >
+              Apply suggestion
+            </button>
+            <button
+              type="button"
+              disabled={polishing}
+              onClick={handlePolish}
+              className="text-[11px] font-medium text-indigo-700 hover:underline disabled:opacity-50 cursor-pointer"
+            >
+              Try again
+            </button>
+            <button
+              type="button"
+              onClick={() => setSuggestion(null)}
+              className="text-[11px] text-slate-500 hover:text-slate-800 cursor-pointer"
+            >
+              Dismiss
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="quovra-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#4F46E5"/>
+      <stop offset="100%" stop-color="#0891B2"/>
+    </linearGradient>
+  </defs>
+  <g transform="translate(64 0) scale(-1 1)">
+    <path d="M32 10c-13.25 0-24 9.55-24 21.33 0 5.71 2.53 10.89 6.67 14.71V54l8.93-4.56c2.68.73 5.51.56 8.4.56 13.25 0 24-9.55 24-21.33S45.25 10 32 10Z" fill="none" stroke="url(#quovra-grad)" stroke-width="5.5" stroke-linejoin="round"/>
+  </g>
+  <circle cx="32" cy="30" r="6" fill="url(#quovra-grad)"/>
+</svg>

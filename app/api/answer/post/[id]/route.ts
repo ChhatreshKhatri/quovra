@@ -1,0 +1,66 @@
+import { NextResponse } from "next/server";
+import mongoose from "mongoose";
+import { connectDB } from "@/lib/db";
+import { getAuthUserId } from "@/lib/auth";
+import { Question } from "@/lib/models/Question";
+import { moderateContent } from "@/lib/moderation";
+import { toApiErrorResponse } from "@/lib/apiError";
+
+export async function PATCH(
+  request: Request,
+  context: { params: Promise<{ id: string }> }
+) {
+  const userId = getAuthUserId(request);
+  if (!userId) {
+    return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
+  }
+
+  const { id } = await context.params;
+  if (!mongoose.Types.ObjectId.isValid(id)) {
+    return NextResponse.json({ message: "Question not found." }, { status: 404 });
+  }
+
+  try {
+    const body = await request.json();
+    const answerBody = String(body?.answerBody ?? "").trim();
+    const userAnswered = String(body?.userAnswered ?? "").trim();
+
+    if (!answerBody || !userAnswered) {
+      return NextResponse.json(
+        { message: "Answer body and author are required." },
+        { status: 400 }
+      );
+    }
+
+    const mod = await moderateContent({
+      reply: answerBody,
+      "display name": userAnswered,
+    });
+    if (!mod.allowed) {
+      return NextResponse.json({ message: mod.reason }, { status: 400 });
+    }
+
+    await connectDB();
+    const question = await Question.findById(id);
+    if (!question) {
+      return NextResponse.json({ message: "Question not found." }, { status: 404 });
+    }
+
+    question.answer.push({
+      answerBody,
+      userAnswered,
+      userId,
+      answeredOn: new Date(),
+    });
+    question.noOfAnswers = question.answer.length;
+    await question.save();
+
+    return NextResponse.json(question);
+  } catch (error) {
+    return toApiErrorResponse(
+      error,
+      "Failed to post your reply. Please try again.",
+      "postAnswer error"
+    );
+  }
+}
