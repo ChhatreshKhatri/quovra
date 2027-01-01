@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Mic, MicOff, Sparkles } from "lucide-react";
 import { MarkdownText } from "./MarkdownText";
+import { useAuth } from "./AuthProvider";
 
 interface SpeechRecognitionInstance {
   continuous: boolean;
@@ -45,6 +46,7 @@ export function SmartTextarea({
   className = "",
   showPolish = true,
 }: SmartTextareaProps) {
+  const { session } = useAuth();
   const [listening, setListening] = useState(false);
   const [voiceSupported, setVoiceSupported] = useState(false);
   const [polishing, setPolishing] = useState(false);
@@ -117,12 +119,19 @@ export function SmartTextarea({
 
   const handlePolish = async () => {
     if (value.trim().length < 15) return;
+    if (!session) {
+      setError("Please sign in to polish text with Quovra AI.");
+      return;
+    }
     setPolishing(true);
     setError(null);
     try {
       const res = await fetch("/api/ai/assist", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${session.token}`,
+        },
         body: JSON.stringify({
           action: assistAction,
           title: contextTitle,

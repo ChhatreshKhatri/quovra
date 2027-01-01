@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Search } from "lucide-react";
 import { getPostTypeMeta } from "@/lib/postTypes";
+import { getPostUrl } from "@/lib/slug";
 import { formatCompact } from "@/lib/format";
 import type { QuestionItem } from "@/types";
 
@@ -103,7 +104,7 @@ export function CommandSearch({ open, onClose }: CommandSearchProps) {
       const replies = q.noOfAnswers ?? q.answer?.length ?? 0;
       const typeMeta = getPostTypeMeta(q.postType);
       list.push({
-        href: `/questions/${q._id}`,
+        href: getPostUrl(q._id, q.questionTitle, q.postType),
         label: q.questionTitle,
         kind: typeMeta.label,
         meta: `${formatCompact(votes)} votes · ${formatCompact(replies)} replies`,

@@ -18,11 +18,28 @@ export function signToken(payload: TokenPayload): string {
   return jwt.sign(payload, getJwtSecret(), { expiresIn: "7d" });
 }
 
+function getCookieToken(request: Request, name: string): string | null {
+  const cookieHeader = request.headers.get("cookie");
+  if (!cookieHeader) return null;
+  for (const part of cookieHeader.split(";")) {
+    const [rawKey, ...rest] = part.trim().split("=");
+    if (rawKey === name) {
+      return decodeURIComponent(rest.join("=").trim()) || null;
+    }
+  }
+  return null;
+}
+
 export function getAuthUserId(request: Request): string | null {
   try {
     const authHeader = request.headers.get("authorization");
-    if (!authHeader || !authHeader.startsWith("Bearer ")) return null;
-    const token = authHeader.slice(7).trim();
+    let token: string | null = null;
+    if (authHeader && authHeader.startsWith("Bearer ")) {
+      token = authHeader.slice(7).trim() || null;
+    }
+    if (!token) {
+      token = getCookieToken(request, "quovra_token");
+    }
     if (!token) return null;
     const decoded = jwt.verify(token, getJwtSecret()) as TokenPayload;
     return decoded?.id ?? null;

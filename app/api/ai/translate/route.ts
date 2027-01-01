@@ -1,5 +1,6 @@
 import { GoogleGenAI } from "@google/genai";
 import { NextResponse } from "next/server";
+import { getAuthUserId } from "@/lib/auth";
 import { getLanguageMeta, isValidLanguageCode } from "@/lib/languages";
 import { toApiErrorResponse } from "@/lib/apiError";
 
@@ -9,6 +10,14 @@ export const dynamic = "force-dynamic";
 const DEFAULT_MODEL = "gemini-3.5-flash-lite";
 
 export async function POST(request: Request) {
+  const userId = getAuthUserId(request);
+  if (!userId) {
+    return NextResponse.json(
+      { message: "Please sign in to translate posts with Quovra AI." },
+      { status: 401 }
+    );
+  }
+
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) {
     return NextResponse.json(

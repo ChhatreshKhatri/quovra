@@ -14,8 +14,8 @@ export function RightRail({ topics }: { topics: TrendingTopic[] }) {
   const hasRealTopics = topics.length > 0;
 
   return (
-    <aside className="hidden xl:block w-68 shrink-0">
-      <div className="sticky top-24 space-y-4">
+    <aside className="hidden xl:block w-68 shrink-0 self-start sticky top-24">
+      <div className="max-h-[calc(100vh-7rem)] space-y-4 overflow-y-auto no-scrollbar pb-4">
         <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs space-y-4">
           <h2 className="text-sm font-bold text-slate-900">
             {hasRealTopics ? "Trending topics" : "Explore topics"}
@@ -26,7 +26,7 @@ export function RightRail({ topics }: { topics: TrendingTopic[] }) {
               ? topics.slice(0, 4).map((topic) => (
                   <Link
                     key={topic.name}
-                    href={`/questions?tag=${encodeURIComponent(topic.name)}`}
+                    href={`/topics/${encodeURIComponent(topic.name)}`}
                     className="group flex items-center justify-between gap-2 rounded-xl px-2.5 py-2 -mx-2.5 hover:bg-indigo-50/70 transition"
                   >
                     <div className="min-w-0">
@@ -34,7 +34,7 @@ export function RightRail({ topics }: { topics: TrendingTopic[] }) {
                         #{topic.name}
                       </p>
                       <p className="text-xs text-slate-500">
-                        {formatCompact(topic.count)} {topic.count === 1 ? "discussion" : "discussions"}
+                        {formatCompact(topic.count)} {topic.count === 1 ? "post" : "posts"}
                       </p>
                     </div>
                     <span className="text-slate-400 group-hover:text-indigo-600 transition">›</span>

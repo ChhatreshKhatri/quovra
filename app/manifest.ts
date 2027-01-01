@@ -5,11 +5,11 @@ export default function manifest(): MetadataRoute.Manifest {
     name: "Quovra | Discover. Discuss. Connect.",
     short_name: "Quovra",
     description:
-      "Discover ideas, discuss topics, and connect with curious minds. Quovra brings communities, meaningful conversations, and AI-powered insights together.",
+      "Quovra is an AI-enhanced community platform where people ask questions, share knowledge, publish stories, express creativity, and connect through meaningful conversations.",
     start_url: "/",
     display: "standalone",
     background_color: "#f6f7fb",
-    theme_color: "#09090b",
+    theme_color: "#4f46e5",
     icons: [
       {
         src: "/icon.svg",

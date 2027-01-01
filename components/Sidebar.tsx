@@ -16,6 +16,7 @@ import {
   Star,
 } from "lucide-react";
 import { LABELS, ROUTES } from "@/lib/constants";
+import { useAuth } from "./AuthProvider";
 
 const PRIMARY_NAV = [
   { href: ROUTES.home, label: "Home", Icon: Home },
@@ -64,13 +65,15 @@ function SidebarLink({
 
 export function Sidebar() {
   const pathname = usePathname();
+  const { session } = useAuth();
   const isActive = (href: string) => (href === "/" ? pathname === "/" : pathname.startsWith(href));
+  const primaryItems = PRIMARY_NAV.filter((item) => item.href !== ROUTES.saved || Boolean(session));
 
   return (
-    <aside className="hidden md:block w-44 shrink-0">
-      <nav className="sticky top-24 space-y-4">
+    <aside className="hidden md:block w-44 shrink-0 self-start sticky top-24">
+      <nav className="max-h-[calc(100vh-7rem)] space-y-4 overflow-y-auto no-scrollbar pb-4">
         <div className="space-y-1">
-          {PRIMARY_NAV.map((item) => (
+          {primaryItems.map((item) => (
             <SidebarLink key={item.href} {...item} active={isActive(item.href)} />
           ))}
         </div>

@@ -4,7 +4,11 @@ Track upcoming improvements and next-phase features here.
 
 ## Live Sync & Saved Posts
 - [ ] Add visibility-aware live refresh (`useLiveRefresh`) to `/search` and `/users/[id]`
-- [ ] Sync **Saved** posts across devices by storing `savedIds` on the MongoDB `User` document (currently `localStorage` per browser)
+- [ ] Sync **Saved** posts across devices by storing `savedIds` on the MongoDB `User` document (currently scoped per account in `localStorage`)
+
+## SEO & SSR Enhancements
+- [ ] Add SSR initial `<h1>` content on client-wrapped `<Suspense>` pages (`/`, `/questions`, `/discussions`, `/articles`, `/guides`, `/reviews`, `/creative`, `/search`)
+- [ ] Add dynamic `generateMetadata` for `/topics/[slug]` and `/users/[id]`
 
 ## Authentication & Security
 - [ ] Connect transactional email provider (Resend or Cloudflare Email Sending) for email verification

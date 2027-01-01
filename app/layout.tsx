@@ -12,7 +12,7 @@ const inter = Inter({
 });
 
 export const viewport: Viewport = {
-  themeColor: "#09090b",
+  themeColor: "#4f46e5",
   width: "device-width",
   initialScale: 1,
 };
@@ -74,7 +74,7 @@ const JSON_LD = {
     "Quovra is an AI-enhanced community platform where people ask questions, share knowledge, publish stories, express creativity, and connect through meaningful conversations.",
   potentialAction: {
     "@type": "SearchAction",
-    target: `${SITE_URL}/questions?q={search_term_string}`,
+    target: `${SITE_URL}/search?q={search_term_string}`,
     "query-input": "required name=search_term_string",
   },
 };
@@ -92,7 +92,7 @@ export default function RootLayout({
           dangerouslySetInnerHTML={{ __html: JSON.stringify(JSON_LD) }}
         />
       </head>
-      <body className="min-h-screen antialiased text-slate-900 pb-24 md:pb-0">
+      <body className="min-h-screen overflow-x-clip antialiased text-slate-900 pb-24 md:pb-0">
         <AuthProvider>
           <Navbar />
           {children}

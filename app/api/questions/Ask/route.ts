@@ -28,7 +28,7 @@ export async function POST(request: Request) {
 
     if (!questionTitle || !questionBody || questionTags.length === 0 || !userPosted) {
       return NextResponse.json(
-        { message: "Title, body, and at least one tag are required." },
+        { message: "Title, body, and at least one topic are required." },
         { status: 400 }
       );
     }

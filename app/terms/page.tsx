@@ -4,6 +4,7 @@ import Link from "next/link";
 export const metadata: Metadata = {
   title: "Terms of Service",
   description: "Community guidelines and terms of service for using Quovra.",
+  alternates: { canonical: "/terms" },
 };
 
 export default function TermsPage() {

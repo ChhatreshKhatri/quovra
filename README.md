@@ -53,16 +53,18 @@ It brings together the best parts of community Q&A, long-form publishing, discus
 - Keyboard-first **Quick Search** (`Ctrl`/`⌘` + `K`) with relevance ranking and `#topic` filtering; pressing `Enter` opens full results at `/search?q=...`
 - Curated **Topics** directory (`/topics`) with descriptions, contributor counts, sorting (`Popular` / `A–Z`), and dedicated landing pages (`/topics/[slug]`)
 - **Saved** posts (`/saved`) synced across the Sidebar, profile dropdown, and owner-only profile tab
-- Modern responsive UX with a **floating bottom navigation bar** on mobile
+- Modern responsive UX (down to `320px`) with a **floating bottom navigation bar** on mobile, independent scrollbar-free Sidebars/Right Rail, and **infinite scroll** lazy loading
 - Visibility-aware **live background refresh** so new posts, replies, and votes appear automatically across tabs and devices
 
 ### Security, Moderation & Reliability
 - **Two-Layer Profanity & Vulgarity Moderation** — Fast local filter + contextual Gemini check on display names, emails, bios, topics, posts, and replies
-- **Auth Hardening** — bcrypt password hashing, JWT tokens with `HttpOnly` / `SameSite=Lax` / `Secure` cookies, IP rate limiting on login/signup, and generic login errors to prevent account enumeration
+- **Auth Hardening & Login-Gated AI** — bcrypt password hashing, JWT tokens with `HttpOnly` / `SameSite=Lax` / `Secure` cookies, cross-tab `BroadcastChannel` sign-in/sign-out, server-side `POST /api/user/logout`, IP rate limiting, generic login errors, and auth enforcement on all AI endpoints
 - **Graceful API Failure Handling** — Centralized error mapping (`lib/apiError.ts`) with safe HTTP status codes and mid-stream recovery hints
 
 ### SEO & Polish
-- Dynamic Open Graph image (`app/opengraph-image.tsx`), `robots.ts`, `sitemap.ts`, `manifest.ts`, canonical URLs, and JSON-LD `WebSite` structured data
+- **Per-Type Canonical URLs** — `/questions/[id]/[slug]`, `/discussions/[id]/[slug]`, `/articles/[id]/[slug]`, `/guides/[id]/[slug]`, `/reviews/[id]/[slug]`, and `/creative/[id]/[slug]` with per-post SSR `generateMetadata`
+- **Topic-Specific Sitemap Index** — `/sitemap.xml` lists `/sitemaps/pages.xml`, `/sitemaps/topics.xml`, and one `/sitemaps/topics/[slug].xml` per topic
+- Dynamic Open Graph image (`app/opengraph-image.tsx`), `robots.ts`, `manifest.ts`, self-referencing canonical URLs, `noindex` on private/utility pages, and JSON-LD `WebSite` schema
 - `lucide-react` icons throughout and `<BrandLogo />` (`next/image`) — zero inline `<svg>` elements in UI code
 - Zero-dependency Markdown renderer (`components/MarkdownText.tsx`) for headings, bold text, lists, code blocks, and safe links
 

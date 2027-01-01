@@ -33,9 +33,15 @@ Upgrade reminders emitted by this project's installed Next.js CLI during `next d
 - **Auth:** JWT (`JWT_SECRET`) via `lib/auth.ts` with bcrypt password hashing and server-side ownership checks on mutating routes
 - **AI Streaming:** `POST /api/ai/answer` uses `generateContentStream()` over a `ReadableStream` (`Content-Type: text/plain; charset=utf-8`), paired with `components/AiAnswerPanel.tsx`
 - **Theme:** Indigo-to-cyan gradient (`#4F46E5 → #0891B2`) via `.bg-qovra` / `.text-qovra` in `app/globals.css` and standalone logo at `app/icon.svg`
-- **SEO:** `app/layout.tsx` (metadata + JSON-LD), `app/opengraph-image.tsx`, `app/robots.ts`, `app/sitemap.ts`, `app/manifest.ts`
+- **SEO:** `app/layout.tsx` (metadata + JSON-LD), `app/opengraph-image.tsx`, `app/robots.ts`, `app/sitemap.xml/route.ts` + `app/sitemaps/` (topic-specific sitemap index), `app/manifest.ts`
 - **Checks:** run `npm run typecheck && npm run lint && npm run build` before committing
+- **Pre-Push Review (Required):** before asking to push or pushing any approved changes, inspect the **final built output** served to search engines and crawlers:
+  - Built HTML in `.next/server/app/` (`<title>`, `<meta name="description">`, canonical URLs, Open Graph image, `theme-color`, JSON-LD, `noindex` on private routes like `/saved`, `/ask`, `/auth`)
+  - `robots.txt` rules (disallowing `/api/`, `/auth`, `/saved` and linking the sitemap index)
+  - Sitemap index (`/sitemap.xml`) and child sitemaps (`/sitemaps/pages.xml`, `/sitemaps/topics.xml`, `/sitemaps/topics/[slug]`)
+  - `manifest.webmanifest`, favicon/OG image, and no broken internal links or stray console/build errors
 - **Git Workflow:** **Do NOT commit or push until explicitly approved by the user.**
+- **Naming Convention:** use **Types** for post formats (`Questions`, `Discussions`, `Articles`, `Guides`, `Reviews`, `Creative`) and **Topics** for `#hashtag` subjects (`/topics`, `/topics/[slug]`)
 - **Icons & Images:** use `lucide-react` for UI icons (no inline `<svg>` in app/component code) and `<BrandLogo />` (`next/image`) for `/icon.svg`
 - **Secrets:** never commit `.env` or echo secret values (`DATABASE_URL`, `JWT_SECRET`, `GEMINI_API_KEY`)
 

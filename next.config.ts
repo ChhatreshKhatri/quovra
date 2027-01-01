@@ -8,6 +8,11 @@ const nextConfig: NextConfig = {
         destination: "/topics",
         permanent: true,
       },
+      {
+        source: "/sitemap-index.xml",
+        destination: "/sitemap.xml",
+        permanent: true,
+      },
     ];
   },
 };

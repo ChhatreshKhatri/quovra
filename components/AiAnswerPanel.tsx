@@ -1,13 +1,17 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { MarkdownText } from "./MarkdownText";
+import { useAuth } from "./AuthProvider";
 
 interface AiAnswerPanelProps {
   questionId: string;
 }
 
 export function AiAnswerPanel({ questionId }: AiAnswerPanelProps) {
+  const { session } = useAuth();
+  const router = useRouter();
   const [content, setContent] = useState("");
   const [streaming, setStreaming] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -15,6 +19,11 @@ export function AiAnswerPanel({ questionId }: AiAnswerPanelProps) {
   const abortRef = useRef<AbortController | null>(null);
 
   const handleGenerate = async () => {
+    if (!session) {
+      router.push(`/auth?next=${encodeURIComponent(`/questions/${questionId}`)}`);
+      return;
+    }
+
     abortRef.current?.abort();
     const controller = new AbortController();
     abortRef.current = controller;
@@ -26,7 +35,10 @@ export function AiAnswerPanel({ questionId }: AiAnswerPanelProps) {
     try {
       const res = await fetch("/api/ai/answer", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${session.token}`,
+        },
         body: JSON.stringify({ questionId }),
         signal: controller.signal,
       });
