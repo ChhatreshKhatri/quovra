@@ -28,6 +28,7 @@ interface SmartInputProps {
   contextBody?: string;
   contextTopics?: string[];
   minPolishChars?: number;
+  maxLength?: number;
 }
 
 export function SmartInput({
@@ -38,6 +39,7 @@ export function SmartInput({
   contextBody = "",
   contextTopics,
   minPolishChars = 5,
+  maxLength,
 }: SmartInputProps) {
   const { session } = useAuth();
   const [listening, setListening] = useState(false);
@@ -152,6 +154,7 @@ export function SmartInput({
           id={id}
           type="text"
           value={value}
+          maxLength={maxLength}
           onChange={(e) => onChange(e.target.value)}
           placeholder={placeholder}
           className="block w-full bg-transparent px-3.5 py-2.5 text-sm outline-none placeholder:text-slate-400"

@@ -40,6 +40,7 @@ Upgrade reminders emitted by this project's installed Next.js CLI during `next d
   - `robots.txt` rules (disallowing `/api/`, `/auth`, `/saved` and linking the sitemap index)
   - Sitemap index (`/sitemap.xml`) and child sitemaps (`/sitemaps/pages.xml`, `/sitemaps/topics.xml`, `/sitemaps/topics/[slug]`)
   - `manifest.webmanifest`, favicon/OG image, and no broken internal links or stray console/build errors
+  - Update `docs/ARCHITECTURE.md` whenever routes, limits, schemas, auth, AI flows, or major components change
 - **Git Workflow:** **Do NOT commit or push until explicitly approved by the user.**
 - **Naming Convention:** use **Types** for post formats (`Questions`, `Discussions`, `Articles`, `Guides`, `Reviews`, `Creative`) and **Topics** for `#hashtag` subjects (`/topics`, `/topics/[slug]`)
 - **Icons & Images:** use `lucide-react` for UI icons (no inline `<svg>` in app/component code) and `<BrandLogo />` (`next/image`) for `/icon.svg`

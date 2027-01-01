@@ -132,7 +132,7 @@ function SearchResultsContent() {
               Search results for <span className="text-indigo-700">&ldquo;{initialQuery}&rdquo;</span>
             </>
           ) : (
-            "Explore"
+            "Search"
           )}
         </h1>
         {!loading && (

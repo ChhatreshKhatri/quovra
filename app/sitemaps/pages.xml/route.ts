@@ -2,6 +2,7 @@ const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || "https://quovra.chhatreshkh
 
 const STATIC_PAGES = [
   { path: "/", changefreq: "daily", priority: "1.0" },
+  { path: "/explore", changefreq: "daily", priority: "0.9" },
   { path: "/questions", changefreq: "hourly", priority: "0.9" },
   { path: "/discussions", changefreq: "daily", priority: "0.85" },
   { path: "/articles", changefreq: "daily", priority: "0.85" },

@@ -19,7 +19,7 @@ import { MarkdownText } from "@/components/MarkdownText";
 import { SmartTextarea } from "@/components/SmartTextarea";
 import { useAuth } from "@/components/AuthProvider";
 import { isSaved, subscribeSaved, toggleSaved } from "@/lib/saved";
-import { LABELS } from "@/lib/constants";
+import { LABELS, LIMITS } from "@/lib/constants";
 import { getPostTypeMeta, estimateReadTime } from "@/lib/postTypes";
 import { getPostUrl } from "@/lib/slug";
 import { TRANSLATE_TARGETS, getLanguageMeta } from "@/lib/languages";
@@ -557,11 +557,25 @@ export function PostDetailClient() {
 
             {/* Post Reply */}
             <section className="rounded-2xl border border-zinc-200 bg-white p-5 space-y-3 shadow-sm">
-              <h3 className="text-sm font-semibold text-zinc-900">Add a reply</h3>
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-sm font-semibold text-zinc-900">Add a reply</h3>
+                <span
+                  className={`text-[11px] tabular-nums ${
+                    answerBody.length >= LIMITS.maxReplyChars
+                      ? "font-semibold text-red-600"
+                      : answerBody.length >= Math.floor(LIMITS.maxReplyChars * 0.9)
+                        ? "font-medium text-amber-600"
+                        : "text-slate-400"
+                  }`}
+                >
+                  {answerBody.length.toLocaleString()}/{LIMITS.maxReplyChars.toLocaleString()}
+                </span>
+              </div>
               <form onSubmit={handlePostAnswer} className="space-y-3">
                 <SmartTextarea
                   rows={4}
                   value={answerBody}
+                  maxLength={LIMITS.maxReplyChars}
                   onChange={setAnswerBody}
                   placeholder="Write a clear, helpful reply..."
                   assistAction="polish_reply"

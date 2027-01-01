@@ -4,6 +4,7 @@ import { connectDB } from "@/lib/db";
 import { getAuthUserId } from "@/lib/auth";
 import { Question } from "@/lib/models/Question";
 import { moderateContent } from "@/lib/moderation";
+import { LIMITS } from "@/lib/constants";
 import { toApiErrorResponse } from "@/lib/apiError";
 
 export async function PATCH(
@@ -28,6 +29,13 @@ export async function PATCH(
     if (!answerBody || !userAnswered) {
       return NextResponse.json(
         { message: "Answer body and author are required." },
+        { status: 400 }
+      );
+    }
+
+    if (answerBody.length > LIMITS.maxReplyChars) {
+      return NextResponse.json(
+        { message: `Reply must be ${LIMITS.maxReplyChars.toLocaleString()} characters or fewer.` },
         { status: 400 }
       );
     }

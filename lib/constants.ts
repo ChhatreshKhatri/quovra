@@ -3,7 +3,8 @@
  */
 export const ROUTES = {
   home: "/",
-  explore: "/search",
+  explore: "/explore",
+  search: "/search",
   topics: "/topics",
   saved: "/saved",
   create: "/ask",
@@ -32,6 +33,11 @@ export const LABELS = {
 export const LIMITS = {
   maxPostTopics: 5,
   maxProfileTopics: 8,
+  maxTitleChars: 180,
+  maxBodyChars: 10_000,
+  maxReplyChars: 5_000,
+  maxTopicChars: 40,
+  maxSlugChars: 70,
   minTitlePolishChars: 5,
   minBodyPolishChars: 15,
 } as const;

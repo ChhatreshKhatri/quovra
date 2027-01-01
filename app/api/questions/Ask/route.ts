@@ -5,6 +5,7 @@ import { Question } from "@/lib/models/Question";
 import { moderateContent } from "@/lib/moderation";
 import { isValidPostType } from "@/lib/postTypes";
 import { isValidLanguageCode } from "@/lib/languages";
+import { LIMITS } from "@/lib/constants";
 import { toApiErrorResponse } from "@/lib/apiError";
 
 export async function POST(request: Request) {
@@ -19,7 +20,10 @@ export async function POST(request: Request) {
     const questionBody = String(body?.questionBody ?? "").trim();
     const userPosted = String(body?.userPosted ?? "").trim();
     const questionTags: string[] = Array.isArray(body?.questionTags)
-      ? body.questionTags.map((t: unknown) => String(t).trim()).filter(Boolean)
+      ? body.questionTags
+          .map((t: unknown) => String(t).trim().slice(0, LIMITS.maxTopicChars))
+          .filter(Boolean)
+          .slice(0, LIMITS.maxPostTopics)
       : [];
     const postType = isValidPostType(body?.postType) ? body.postType : "question";
     const language = isValidLanguageCode(body?.language)
@@ -29,6 +33,20 @@ export async function POST(request: Request) {
     if (!questionTitle || !questionBody || questionTags.length === 0 || !userPosted) {
       return NextResponse.json(
         { message: "Title, body, and at least one topic are required." },
+        { status: 400 }
+      );
+    }
+
+    if (questionTitle.length > LIMITS.maxTitleChars) {
+      return NextResponse.json(
+        { message: `Title must be ${LIMITS.maxTitleChars} characters or fewer.` },
+        { status: 400 }
+      );
+    }
+
+    if (questionBody.length > LIMITS.maxBodyChars) {
+      return NextResponse.json(
+        { message: `Details must be ${LIMITS.maxBodyChars.toLocaleString()} characters or fewer.` },
         { status: 400 }
       );
     }

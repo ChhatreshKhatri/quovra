@@ -32,6 +32,7 @@ interface SmartTextareaProps {
   contextTopics?: string[];
   className?: string;
   showPolish?: boolean;
+  maxLength?: number;
 }
 
 export function SmartTextarea({
@@ -45,6 +46,7 @@ export function SmartTextarea({
   contextTopics,
   className = "",
   showPolish = true,
+  maxLength,
 }: SmartTextareaProps) {
   const { session } = useAuth();
   const [listening, setListening] = useState(false);
@@ -161,6 +163,7 @@ export function SmartTextarea({
           id={id}
           rows={rows}
           value={value}
+          maxLength={maxLength}
           onChange={(e) => onChange(e.target.value)}
           placeholder={placeholder}
           className={`block w-full resize-y bg-transparent px-3.5 py-3 text-sm outline-none placeholder:text-slate-400 ${className}`}

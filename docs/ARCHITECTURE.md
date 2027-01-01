@@ -107,7 +107,8 @@ quovra/
 │   │   ├── reviews/               # /reviews, /reviews/[id], /reviews/[id]/[slug]
 │   │   ├── creative/              # /creative, /creative/[id], /creative/[id]/[slug]
 │   │   ├── topics/                # /topics & /topics/[slug] (+ layout.tsx metadata)
-│   │   ├── search/                # /search (Explore & Search results)
+│   │   ├── explore/               # /explore (trending topics, featured guides, popular posts)
+│   │   ├── search/                # /search (dedicated search results for Ctrl+K / Enter)
 │   │   ├── saved/                 # /saved (auth-scoped local saved posts, noindex)
 │   │   ├── ask/                   # /ask (unified Create editor, noindex)
 │   │   ├── how-it-works/          # /how-it-works (platform guide)
@@ -115,6 +116,7 @@ quovra/
 │   ├── auth/                      # /auth (standalone sign-in/sign-up, no sidebar, noindex)
 │   ├── privacy/                   # /privacy (standalone)
 │   ├── terms/                     # /terms (standalone)
+│   ├── not-found.tsx              # Branded light-mode 404 page (noindex)
 │   ├── api/                       # 16 REST & streaming route handlers
 │   ├── sitemap.xml/route.ts       # Dynamic sitemap index
 │   ├── sitemaps/                  # pages.xml, topics.xml, topics/[slug]
@@ -260,7 +262,7 @@ sequenceDiagram
 - **Streaming answers ([AiAnswerPanel.tsx](file:///D:/Code/Projects/quovra/components/AiAnswerPanel.tsx)):** Uses `fetch()` + `response.body.getReader()` to render tokens incrementally inside a clearly labeled AI card separate from community replies.
 - **Thread summaries ([ThreadSummary.tsx](file:///D:/Code/Projects/quovra/components/ThreadSummary.tsx)):** Summarizes human replies on demand with structured sections (key takeaways, perspectives, disagreements).
 - **Inline writing polish ([SmartInput.tsx](file:///D:/Code/Projects/quovra/components/SmartInput.tsx), [SmartTextarea.tsx](file:///D:/Code/Projects/quovra/components/SmartTextarea.tsx)):** Offers non-destructive preview → *Apply / Try again / Dismiss*. Users always stay in control — inputs are never overwritten automatically.
-- **Draft assistant (`/ask`):** Suggests improved titles, clarity edits, and existing Quovra topics. Similar-question lookup uses local search matching before invoking AI.
+- **Draft assistant (`/ask`):** Inline **`Suggest topics`** button directly under the Topics field recommends existing Quovra topics (`+ #topic` pills), matching inline **`Polish with AI`** on Title and Details. Similar-discussion lookup runs live under Title using local search matching.
 
 ---
 
@@ -276,7 +278,7 @@ sequenceDiagram
 
 | Component | Role |
 | :--- | :--- |
-| [Navbar.tsx](file:///D:/Code/Projects/quovra/components/Navbar.tsx) | Sticky header (`h-14 sm:h-16`), `Ctrl/Cmd+K` search trigger, `+ Create` dropdown, profile avatar menu, floating 5-icon mobile dock (`safe-area-inset-bottom`, fits down to `320px`) |
+| [Navbar.tsx](file:///D:/Code/Projects/quovra/components/Navbar.tsx) | Sticky header (`h-14 sm:h-16`), `Ctrl/Cmd+K` search trigger, desktop **`+ Create`** → `× Close` dropdown (`min-w-[92px]`, zero shift), profile avatar menu, floating 5-icon mobile dock with upward-opening **Create** sheet (shared `CreateMenuItems`, fits down to `320px`) |
 | [Sidebar.tsx](file:///D:/Code/Projects/quovra/components/Sidebar.tsx) | Sticky desktop left navigation (`w-44`), primary links + Browse **Types**, hides `Saved` when signed out, independent scroll with `.no-scrollbar` |
 | [RightRail.tsx](file:///D:/Code/Projects/quovra/components/RightRail.tsx) | Sticky desktop right rail on `/` (Trending topics, AI info card, guidelines), independent scroll with `.no-scrollbar` |
 | [PostsFeed.tsx](file:///D:/Code/Projects/quovra/components/PostsFeed.tsx) | Reusable feed for `/`, `/questions`, `/discussions`, `/articles`, `/guides`, `/reviews`, `/creative`. Dynamic sort tabs (`Latest · Top · Unanswered / No replies / Most discussed`), gradient **Type** chips, black **Topic** chips, `.scroll-fade-r` mobile fade |
@@ -330,11 +332,14 @@ sequenceDiagram
 
 ---
 
-## 13. Error Handling & Rate Limiting
+## 13. Validation Limits, Error Handling & Rate Limiting
 
+- **Central limits (`lib/constants.ts`):** `maxTitleChars: 180`, `maxBodyChars: 10,000`, `maxReplyChars: 5,000`, `maxTopicChars: 40`, `maxPostTopics: 5`, `maxProfileTopics: 8`, `maxSlugChars: 70` — enforced on both client (native `maxLength` + live `X / max` counters) and server (`400 Bad Request`).
+- **Graceful slugs (`lib/slug.ts`):** `slugify()` truncates at word boundaries (`-`) before `70` chars and falls back safely to `${base}/${id}` if a title contains no ASCII slug characters.
+- **Shared constants:** `STARTER_TOPICS` lives in `lib/constants.ts` and is reused across `PostsFeed` and `RightRail`.
 - **`lib/apiError.ts`:** Normalizes API errors into clean JSON messages without leaking stack traces or secrets.
 - **`lib/rateLimit.ts`:** Per-instance IP sliding-window limiter protecting `/api/user/login` and `/api/user/signup` from brute-force requests.
-- **Graceful UI states:** Loading skeletons, error banners, and empty states with clear CTAs across feeds, detail pages, and AI panels.
+- **Graceful UI states:** Loading skeletons, error banners, branded light-mode `app/not-found.tsx`, and empty states with clear CTAs across feeds, detail pages, and AI panels.
 
 ---
 

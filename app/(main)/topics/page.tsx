@@ -68,7 +68,7 @@ export default function TopicsPage() {
       <div className="min-w-0 flex-1 space-y-5">
         <div>
           <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-950">
-            Explore topics
+            Topics
           </h1>
           <p className="mt-1 text-sm text-slate-500">
             Discover questions, articles, stories, and conversations around your interests.

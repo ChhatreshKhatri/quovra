@@ -3,12 +3,14 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useState } from "react";
+import { Sparkles } from "lucide-react";
 import { SmartInput } from "@/components/SmartInput";
 import { SmartTextarea } from "@/components/SmartTextarea";
 import { useAuth } from "@/components/AuthProvider";
 import { POST_TYPES, getPostTypeMeta, isValidPostType, type PostType } from "@/lib/postTypes";
 import { getPostUrl } from "@/lib/slug";
 import { SUPPORTED_LANGUAGES, isValidLanguageCode } from "@/lib/languages";
+import { LIMITS } from "@/lib/constants";
 import type { QuestionItem } from "@/types";
 
 const DRAFT_KEY = "quovra-ask-draft";
@@ -76,19 +78,12 @@ function AskQuestionContent() {
   const [error, setError] = useState<string | null>(null);
   const [hydrated, setHydrated] = useState(false);
 
-  // Optional AI writing assistance state
-  const [aiOpen, setAiOpen] = useState(false);
-  const [aiBusy, setAiBusy] = useState<"improve_title" | "suggest_topics" | "improve_clarity" | null>(null);
+  // Inline AI topic suggestion state
+  const [aiBusy, setAiBusy] = useState(false);
   const [aiError, setAiError] = useState<string | null>(null);
-  const [aiTitleSuggestion, setAiTitleSuggestion] = useState<string | null>(null);
-  const [aiBodySuggestion, setAiBodySuggestion] = useState<string | null>(null);
   const [aiTopicSuggestions, setAiTopicSuggestions] = useState<string[]>([]);
-  const [manualSimilar, setManualSimilar] = useState<QuestionItem[] | null>(null);
 
-  const canImproveTitle = title.trim().length >= 5;
-  const canImproveClarity = body.trim().length >= 15;
   const canSuggestTopics = title.trim().length >= 4 || body.trim().length >= 10;
-  const canFindSimilar = title.trim().length >= 4;
 
   // Load saved draft + existing questions for similar-thread & topic autocomplete
   useEffect(() => {
@@ -157,33 +152,9 @@ function AskQuestionContent() {
     return Array.from(set).sort();
   }, [existingQuestions]);
 
-  const runFindSimilar = () => {
+  const runSuggestTopics = async () => {
     setAiError(null);
-    const words = title
-      .trim()
-      .toLowerCase()
-      .split(/\s+/)
-      .filter((w) => w.length >= 3);
-    if (words.length === 0) {
-      setManualSimilar([]);
-      return;
-    }
-    const matches = existingQuestions
-      .map((q) => {
-        const hay = `${q.questionTitle} ${(q.questionTags ?? []).join(" ")}`.toLowerCase();
-        const score = words.filter((w) => hay.includes(w)).length;
-        return score > 0 ? { q, score } : null;
-      })
-      .filter((x): x is { q: QuestionItem; score: number } => x !== null)
-      .sort((a, b) => b.score - a.score)
-      .slice(0, 4)
-      .map((x) => x.q);
-    setManualSimilar(matches);
-  };
-
-  const runAiAssist = async (action: "improve_title" | "suggest_topics" | "improve_clarity") => {
-    setAiError(null);
-    setAiBusy(action);
+    setAiBusy(true);
     try {
       const res = await fetch("/api/ai/assist", {
         method: "POST",
@@ -196,19 +167,15 @@ function AskQuestionContent() {
           body,
           topics: selectedTopics,
           availableTopics: allTopics,
-          action,
+          action: "suggest_topics",
         }),
       });
       const data = await res.json();
       if (!res.ok) {
-        setAiError(data?.message ?? "AI assistant could not generate a suggestion.");
+        setAiError(data?.message ?? "Could not suggest topics right now.");
         return;
       }
-      if (action === "improve_title" && data.suggestion) {
-        setAiTitleSuggestion(data.suggestion);
-      } else if (action === "improve_clarity" && data.suggestion) {
-        setAiBodySuggestion(data.suggestion);
-      } else if (action === "suggest_topics" && Array.isArray(data.topics)) {
+      if (Array.isArray(data.topics)) {
         if (data.topics.length === 0) {
           setAiError("No new matching Quovra topics found — try adding more context.");
         }
@@ -217,7 +184,7 @@ function AskQuestionContent() {
     } catch {
       setAiError("Network error while contacting Quovra AI.");
     } finally {
-      setAiBusy(null);
+      setAiBusy(false);
     }
   };
 
@@ -407,12 +374,26 @@ function AskQuestionContent() {
 
           {/* Title + similar question suggestions */}
           <div className="space-y-1.5">
-            <label htmlFor="title" className="block text-sm font-bold text-slate-900">
-              Title
-            </label>
+            <div className="flex items-center justify-between gap-2">
+              <label htmlFor="title" className="block text-sm font-bold text-slate-900">
+                Title
+              </label>
+              <span
+                className={`text-[11px] tabular-nums ${
+                  title.length >= LIMITS.maxTitleChars
+                    ? "font-semibold text-red-600"
+                    : title.length >= Math.floor(LIMITS.maxTitleChars * 0.9)
+                      ? "font-medium text-amber-600"
+                      : "text-slate-400"
+                }`}
+              >
+                {title.length}/{LIMITS.maxTitleChars}
+              </span>
+            </div>
             <SmartInput
               id="title"
               value={title}
+              maxLength={LIMITS.maxTitleChars}
               onChange={(next) => {
                 setTitle(next);
                 setDraftSaved(false);
@@ -427,7 +408,7 @@ function AskQuestionContent() {
                 {similarQuestions.map((sq) => (
                   <Link
                     key={sq._id}
-                    href={`/questions/${sq._id}`}
+                    href={getPostUrl(sq._id, sq.questionTitle, sq.postType)}
                     className="block truncate text-indigo-700 hover:underline"
                   >
                     → {sq.questionTitle}
@@ -439,7 +420,20 @@ function AskQuestionContent() {
 
           {/* Details editor with Write / Preview */}
           <div className="space-y-1.5">
-            <span className="block text-sm font-bold text-slate-900">Details</span>
+            <div className="flex items-center justify-between gap-2">
+              <span className="block text-sm font-bold text-slate-900">Details</span>
+              <span
+                className={`text-[11px] tabular-nums ${
+                  body.length >= LIMITS.maxBodyChars
+                    ? "font-semibold text-red-600"
+                    : body.length >= Math.floor(LIMITS.maxBodyChars * 0.9)
+                      ? "font-medium text-amber-600"
+                      : "text-slate-400"
+                }`}
+              >
+                {body.length.toLocaleString()}/{LIMITS.maxBodyChars.toLocaleString()}
+              </span>
+            </div>
             <div className="overflow-hidden rounded-xl border border-slate-200 bg-white focus-within:border-indigo-500 focus-within:ring-4 focus-within:ring-indigo-500/10 transition">
               <div className="flex items-center justify-between border-b border-slate-100 bg-slate-50/70 px-3 py-1.5">
                 <div className="flex items-center gap-1">
@@ -475,6 +469,7 @@ function AskQuestionContent() {
                     id="body"
                     rows={7}
                     value={body}
+                    maxLength={LIMITS.maxBodyChars}
                     onChange={(next) => {
                       setBody(next);
                       setDraftSaved(false);
@@ -566,9 +561,55 @@ function AskQuestionContent() {
                 />
               )}
             </div>
-            <p className="text-[11px] text-slate-400">
-              Press Enter, Space, or comma to add a topic.
-            </p>
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={aiBusy || !canSuggestTopics || selectedTopics.length >= LIMITS.maxPostTopics}
+                  title={!canSuggestTopics ? "Add a title or details first" : undefined}
+                  onClick={runSuggestTopics}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-indigo-200 bg-indigo-50/70 px-3 py-1 text-xs font-medium text-indigo-700 hover:bg-indigo-600 hover:text-white hover:border-indigo-600 disabled:opacity-45 disabled:hover:bg-indigo-50/70 disabled:hover:text-indigo-700 disabled:hover:border-indigo-200 disabled:cursor-not-allowed transition cursor-pointer"
+                >
+                  <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>{aiBusy ? "Suggesting…" : "Suggest topics"}</span>
+                </button>
+              </div>
+              <p className="text-[11px] text-slate-400">
+                Press Enter, Space, or comma to add a topic.
+              </p>
+            </div>
+
+            {aiError && (
+              <p className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-[11px] font-medium text-red-700">
+                {aiError}
+              </p>
+            )}
+
+            {aiTopicSuggestions.length > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-indigo-100 bg-indigo-50/40 p-3 text-xs">
+                <span className="font-semibold text-indigo-700">Suggested topics:</span>
+                {aiTopicSuggestions.map((topic) => (
+                  <button
+                    key={topic}
+                    type="button"
+                    onClick={() => {
+                      addTopic(topic);
+                      setAiTopicSuggestions((prev) => prev.filter((t) => t !== topic));
+                    }}
+                    className="rounded-full border border-indigo-200 bg-white px-2.5 py-0.5 text-[11px] font-medium text-indigo-700 hover:bg-indigo-600 hover:text-white transition cursor-pointer"
+                  >
+                    + #{topic}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  onClick={() => setAiTopicSuggestions([])}
+                  className="ml-auto text-[11px] text-slate-400 hover:text-slate-700 cursor-pointer"
+                >
+                  Dismiss
+                </button>
+              </div>
+            )}
 
             {topicSuggestions.length > 0 && (
               <div className="flex flex-wrap gap-1.5 pt-1">
@@ -582,210 +623,6 @@ function AskQuestionContent() {
                     + #{topic}
                   </button>
                 ))}
-              </div>
-            )}
-          </div>
-
-          {/* Optional expandable AI writing assistant */}
-          <div className="rounded-2xl border border-indigo-100 bg-indigo-50/40 overflow-hidden">
-            <button
-              type="button"
-              onClick={() => setAiOpen((v) => !v)}
-              aria-expanded={aiOpen}
-              className="flex w-full items-center justify-between gap-2 px-4 py-3 text-left hover:bg-indigo-50/80 transition cursor-pointer"
-            >
-              <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-indigo-800">
-                <span aria-hidden="true">✨</span>
-                AI writing assistant
-                <span className="font-normal text-indigo-600/80">· Optional</span>
-              </span>
-              <span className="text-[11px] font-medium text-indigo-600">
-                {aiOpen ? "Hide ▲" : "Show ▼"}
-              </span>
-            </button>
-
-            {aiOpen && (
-              <div className="border-t border-indigo-100/80 px-4 py-3.5 space-y-3">
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                  <button
-                    type="button"
-                    disabled={aiBusy !== null || !canImproveTitle}
-                    title={!canImproveTitle ? "Enter a title first (min 5 chars)" : undefined}
-                    onClick={() => runAiAssist("improve_title")}
-                    className="rounded-xl border border-indigo-200 bg-white px-2.5 py-2 text-[11px] font-medium text-indigo-700 hover:bg-indigo-600 hover:text-white hover:border-indigo-600 disabled:opacity-45 disabled:hover:bg-white disabled:hover:text-indigo-700 disabled:cursor-not-allowed transition cursor-pointer"
-                  >
-                    {aiBusy === "improve_title" ? "Improving…" : "✨ Improve title"}
-                  </button>
-                  <button
-                    type="button"
-                    disabled={aiBusy !== null || !canImproveClarity}
-                    title={!canImproveClarity ? "Add details first (min 15 chars)" : undefined}
-                    onClick={() => runAiAssist("improve_clarity")}
-                    className="rounded-xl border border-indigo-200 bg-white px-2.5 py-2 text-[11px] font-medium text-indigo-700 hover:bg-indigo-600 hover:text-white hover:border-indigo-600 disabled:opacity-45 disabled:hover:bg-white disabled:hover:text-indigo-700 disabled:cursor-not-allowed transition cursor-pointer"
-                  >
-                    {aiBusy === "improve_clarity" ? "Polishing…" : "✨ Improve clarity"}
-                  </button>
-                  <button
-                    type="button"
-                    disabled={aiBusy !== null || !canSuggestTopics}
-                    title={!canSuggestTopics ? "Add a title or details first" : undefined}
-                    onClick={() => runAiAssist("suggest_topics")}
-                    className="rounded-xl border border-indigo-200 bg-white px-2.5 py-2 text-[11px] font-medium text-indigo-700 hover:bg-indigo-600 hover:text-white hover:border-indigo-600 disabled:opacity-45 disabled:hover:bg-white disabled:hover:text-indigo-700 disabled:cursor-not-allowed transition cursor-pointer"
-                  >
-                    {aiBusy === "suggest_topics" ? "Suggesting…" : "✨ Suggest topics"}
-                  </button>
-                  <button
-                    type="button"
-                    disabled={!canFindSimilar}
-                    title={!canFindSimilar ? "Enter a title first" : undefined}
-                    onClick={runFindSimilar}
-                    className="rounded-xl border border-slate-200 bg-white px-2.5 py-2 text-[11px] font-medium text-slate-700 hover:bg-slate-900 hover:text-white hover:border-slate-900 disabled:opacity-45 disabled:hover:bg-white disabled:hover:text-slate-700 disabled:cursor-not-allowed transition cursor-pointer"
-                  >
-                    🔎 Similar questions
-                  </button>
-                </div>
-
-                <p className="text-[11px] text-slate-500">
-                  Uses Gemini for writing &amp; topic suggestions; similar questions use local search.
-                  Nothing overwrites your draft without approval.
-                </p>
-
-                {aiError && (
-                  <p className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-[11px] font-medium text-red-700">
-                    {aiError}
-                  </p>
-                )}
-
-                {aiTitleSuggestion && (
-                  <div className="rounded-xl border border-indigo-100 bg-white p-3 space-y-2 text-xs">
-                    <p className="font-semibold text-indigo-700">✨ Suggested title</p>
-                    <p className="text-sm font-medium text-slate-900">{aiTitleSuggestion}</p>
-                    <div className="flex flex-wrap items-center gap-2.5">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setTitle(aiTitleSuggestion);
-                          setAiTitleSuggestion(null);
-                          setDraftSaved(false);
-                        }}
-                        className="rounded-full bg-indigo-600 px-3 py-1 text-[11px] font-semibold text-white hover:bg-indigo-700 cursor-pointer"
-                      >
-                        Apply suggestion
-                      </button>
-                      <button
-                        type="button"
-                        disabled={aiBusy !== null}
-                        onClick={() => runAiAssist("improve_title")}
-                        className="text-[11px] font-medium text-indigo-700 hover:underline disabled:opacity-50 cursor-pointer"
-                      >
-                        Try again
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setAiTitleSuggestion(null)}
-                        className="text-[11px] text-slate-500 hover:text-slate-800 cursor-pointer"
-                      >
-                        Dismiss
-                      </button>
-                    </div>
-                  </div>
-                )}
-
-                {aiTopicSuggestions.length > 0 && (
-                  <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-indigo-100 bg-white p-3 text-xs">
-                    <span className="font-semibold text-indigo-700">Existing topics:</span>
-                    {aiTopicSuggestions.map((topic) => (
-                      <button
-                        key={topic}
-                        type="button"
-                        onClick={() => {
-                          addTopic(topic);
-                          setAiTopicSuggestions((prev) => prev.filter((t) => t !== topic));
-                        }}
-                        className="rounded-full border border-indigo-200 bg-indigo-50/60 px-2.5 py-0.5 text-[11px] font-medium text-indigo-700 hover:bg-indigo-600 hover:text-white transition cursor-pointer"
-                      >
-                        + #{topic}
-                      </button>
-                    ))}
-                    <button
-                      type="button"
-                      onClick={() => setAiTopicSuggestions([])}
-                      className="ml-auto text-[11px] text-slate-400 hover:text-slate-700 cursor-pointer"
-                    >
-                      Dismiss
-                    </button>
-                  </div>
-                )}
-
-                {aiBodySuggestion && (
-                  <div className="rounded-xl border border-indigo-100 bg-white p-3 space-y-2 text-xs">
-                    <p className="font-semibold text-indigo-700">✨ Suggested clearer draft</p>
-                    <p className="whitespace-pre-wrap text-xs leading-relaxed text-slate-800">
-                      {aiBodySuggestion}
-                    </p>
-                    <div className="flex flex-wrap items-center gap-2.5">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setBody(aiBodySuggestion);
-                          setAiBodySuggestion(null);
-                          setDraftSaved(false);
-                        }}
-                        className="rounded-full bg-indigo-600 px-3 py-1 text-[11px] font-semibold text-white hover:bg-indigo-700 cursor-pointer"
-                      >
-                        Apply suggestion
-                      </button>
-                      <button
-                        type="button"
-                        disabled={aiBusy !== null}
-                        onClick={() => runAiAssist("improve_clarity")}
-                        className="text-[11px] font-medium text-indigo-700 hover:underline disabled:opacity-50 cursor-pointer"
-                      >
-                        Try again
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setAiBodySuggestion(null)}
-                        className="text-[11px] text-slate-500 hover:text-slate-800 cursor-pointer"
-                      >
-                        Dismiss
-                      </button>
-                    </div>
-                  </div>
-                )}
-
-                {manualSimilar !== null && (
-                  <div className="rounded-xl border border-slate-200 bg-white p-3 space-y-1.5 text-xs">
-                    <div className="flex items-center justify-between">
-                      <p className="font-semibold text-slate-700">Similar questions</p>
-                      <button
-                        type="button"
-                        onClick={() => setManualSimilar(null)}
-                        className="text-[11px] text-slate-400 hover:text-slate-700 cursor-pointer"
-                      >
-                        Dismiss
-                      </button>
-                    </div>
-                    {manualSimilar.length === 0 ? (
-                      <p className="text-slate-500">
-                        No similar questions found yet — yours looks new!
-                      </p>
-                    ) : (
-                      <div className="space-y-1">
-                        {manualSimilar.map((sq) => (
-                          <Link
-                            key={sq._id}
-                            href={`/questions/${sq._id}`}
-                            target="_blank"
-                            className="block truncate text-indigo-700 hover:underline"
-                          >
-                            → {sq.questionTitle}
-                          </Link>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                )}
               </div>
             )}
           </div>

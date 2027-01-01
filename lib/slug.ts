@@ -1,3 +1,4 @@
+import { LIMITS } from "./constants";
 import type { PostType } from "./postTypes";
 
 const POST_TYPE_BASE_PATH: Record<PostType, string> = {
@@ -11,9 +12,10 @@ const POST_TYPE_BASE_PATH: Record<PostType, string> = {
 
 /**
  * Converts a post title into a short, URL-safe, SEO-friendly slug.
+ * Truncates gracefully on a word boundary so slugs never end mid-word.
  */
-export function slugify(text: string, maxLength = 70): string {
-  return text
+export function slugify(text: string, maxLength = LIMITS.maxSlugChars): string {
+  const cleaned = text
     .toLowerCase()
     .normalize("NFKD")
     .replace(/[\u0300-\u036f]/g, "")
@@ -21,8 +23,16 @@ export function slugify(text: string, maxLength = 70): string {
     .trim()
     .replace(/\s+/g, "-")
     .replace(/-+/g, "-")
-    .slice(0, maxLength)
     .replace(/^-+|-+$/g, "");
+
+  if (cleaned.length <= maxLength) {
+    return cleaned;
+  }
+
+  const sliced = cleaned.slice(0, maxLength);
+  const lastHyphen = sliced.lastIndexOf("-");
+  const trimmed = lastHyphen > 20 ? sliced.slice(0, lastHyphen) : sliced;
+  return trimmed.replace(/^-+|-+$/g, "");
 }
 
 /**
