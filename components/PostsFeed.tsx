@@ -9,13 +9,13 @@ import { RightRail } from "./RightRail";
 import { FeedFooter } from "./FeedFooter";
 import { POST_TYPES, type PostType } from "@/lib/postTypes";
 import { getPostUrl } from "@/lib/slug";
+import { STARTER_TOPICS } from "@/lib/constants";
 import { useLiveRefresh } from "@/lib/useLiveRefresh";
 import { useInfiniteScroll } from "@/lib/useInfiniteScroll";
 
 type SortMode = "newest" | "votes" | "unanswered" | "discussed";
 
 const PAGE_SIZE = 10;
-const STARTER_TOPICS = ["web-development", "ai-tools", "nextjs", "career-growth"];
 const HERO_DISMISSED_KEY = "quovra-hero-dismissed";
 const heroListeners = new Set<() => void>();
 const subscribeHero = (cb: () => void) => {

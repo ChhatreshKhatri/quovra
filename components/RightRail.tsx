@@ -2,13 +2,12 @@
 
 import Link from "next/link";
 import { formatCompact } from "@/lib/format";
+import { STARTER_TOPICS } from "@/lib/constants";
 
 interface TrendingTopic {
   name: string;
   count: number;
 }
-
-const STARTER_TOPICS = ["web-development", "ai-tools", "nextjs", "career-growth"];
 
 export function RightRail({ topics }: { topics: TrendingTopic[] }) {
   const hasRealTopics = topics.length > 0;

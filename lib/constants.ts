@@ -35,3 +35,10 @@ export const LIMITS = {
   minTitlePolishChars: 5,
   minBodyPolishChars: 15,
 } as const;
+
+export const STARTER_TOPICS = [
+  "web-development",
+  "ai-tools",
+  "nextjs",
+  "career-growth",
+] as const;

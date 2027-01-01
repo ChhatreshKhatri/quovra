@@ -5,7 +5,6 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import {
   BookOpen,
-  ChevronDown,
   Feather,
   FileText,
   HelpCircle,
@@ -40,6 +39,32 @@ const CREATE_OPTIONS = [
   { href: "/ask?type=poem", label: "Share creative writing", desc: "Poems, essays & reflections", Icon: Feather },
 ] as const;
 
+function CreateMenuItems({ onSelect }: { onSelect: () => void }) {
+  return (
+    <>
+      {CREATE_OPTIONS.map(({ href, label, desc, Icon }) => (
+        <Link
+          key={href}
+          href={href}
+          role="menuitem"
+          onClick={onSelect}
+          className="flex items-center gap-2.5 rounded-xl px-2.5 py-2 active:bg-indigo-50 hover:bg-indigo-50/70 transition group"
+        >
+          <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600 group-hover:bg-white">
+            <Icon className="h-4 w-4" aria-hidden="true" />
+          </span>
+          <span className="min-w-0">
+            <span className="block text-xs font-semibold text-slate-900 group-hover:text-indigo-700">
+              {label}
+            </span>
+            <span className="block truncate text-[11px] text-slate-500">{desc}</span>
+          </span>
+        </Link>
+      ))}
+    </>
+  );
+}
+
 export function Navbar() {
   const { session, logout } = useAuth();
   const router = useRouter();
@@ -47,8 +72,10 @@ export function Navbar() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
+  const [mobileCreateOpen, setMobileCreateOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
   const createRef = useRef<HTMLDivElement>(null);
+  const mobileCreateRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
     const onClickOutside = (e: MouseEvent) => {
@@ -57,6 +84,9 @@ export function Navbar() {
       }
       if (createRef.current && !createRef.current.contains(e.target as Node)) {
         setCreateOpen(false);
+      }
+      if (mobileCreateRef.current && !mobileCreateRef.current.contains(e.target as Node)) {
+        setMobileCreateOpen(false);
       }
     };
     document.addEventListener("mousedown", onClickOutside);
@@ -68,6 +98,10 @@ export function Navbar() {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         setSearchOpen((v) => !v);
+      } else if (e.key === "Escape") {
+        setCreateOpen(false);
+        setMobileCreateOpen(false);
+        setMenuOpen(false);
       }
     };
     window.addEventListener("keydown", onKeyDown);
@@ -110,11 +144,16 @@ export function Navbar() {
                 aria-expanded={createOpen}
                 aria-haspopup="menu"
                 onClick={() => setCreateOpen((v) => !v)}
-                className="inline-flex items-center gap-1 rounded-full bg-qovra px-4 py-1.5 text-xs font-semibold text-white shadow-sm hover:shadow-[0_4px_14px_-2px_rgba(79,70,229,0.5)] hover:brightness-110 active:scale-[0.98] transition cursor-pointer"
+                className="inline-flex min-w-[92px] items-center justify-center gap-1 rounded-full bg-qovra px-4 py-1.5 text-xs font-semibold text-white shadow-sm hover:shadow-[0_4px_14px_-2px_rgba(79,70,229,0.5)] hover:brightness-110 active:scale-[0.98] transition cursor-pointer"
               >
-                <Plus className="h-3.5 w-3.5" strokeWidth={2.4} aria-hidden="true" />
-                <span>Create</span>
-                <ChevronDown className="h-3.5 w-3.5 opacity-80" aria-hidden="true" />
+                <Plus
+                  className={`h-3.5 w-3.5 transition-transform duration-150 ${
+                    createOpen ? "rotate-45" : ""
+                  }`}
+                  strokeWidth={2.4}
+                  aria-hidden="true"
+                />
+                <span>{createOpen ? "Close" : "Create"}</span>
               </button>
 
               {createOpen && (
@@ -122,25 +161,7 @@ export function Navbar() {
                   role="menu"
                   className="absolute right-0 mt-2 w-64 overflow-hidden rounded-2xl border border-slate-200 bg-white p-1.5 shadow-xl"
                 >
-                  {CREATE_OPTIONS.map(({ href, label, desc, Icon }) => (
-                    <Link
-                      key={href}
-                      href={href}
-                      role="menuitem"
-                      onClick={() => setCreateOpen(false)}
-                      className="flex items-start gap-2.5 rounded-xl px-2.5 py-2 hover:bg-indigo-50/70 transition group"
-                    >
-                      <span className="mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600 group-hover:bg-white">
-                        <Icon className="h-3.5 w-3.5" aria-hidden="true" />
-                      </span>
-                      <span className="min-w-0">
-                        <span className="block text-xs font-semibold text-slate-900 group-hover:text-indigo-700">
-                          {label}
-                        </span>
-                        <span className="block text-[11px] text-slate-500">{desc}</span>
-                      </span>
-                    </Link>
-                  ))}
+                  <CreateMenuItems onSelect={() => setCreateOpen(false)} />
                 </div>
               )}
             </div>
@@ -218,28 +239,62 @@ export function Navbar() {
         </div>
       </header>
 
+      {/* Backdrop when mobile Create menu is open */}
+      {mobileCreateOpen && (
+        <div
+          aria-hidden="true"
+          onClick={() => setMobileCreateOpen(false)}
+          className="fixed inset-0 z-40 bg-slate-900/20 backdrop-blur-[2px] md:hidden"
+        />
+      )}
+
       {/* Modern floating bottom navigation bar (mobile only, fits down to 320px) */}
       <nav
+        ref={mobileCreateRef}
         aria-label="Mobile navigation"
         className="fixed bottom-2.5 left-1/2 z-50 w-[calc(100%-1rem)] max-w-md -translate-x-1/2 md:hidden rounded-2xl border border-slate-200/80 bg-white/95 px-1.5 py-1.5 shadow-[0_12px_32px_-8px_rgba(15,23,42,0.18)] backdrop-blur-xl"
         style={{ marginBottom: "env(safe-area-inset-bottom, 0px)" }}
       >
+        {mobileCreateOpen && (
+          <div
+            role="menu"
+            aria-label="Create content"
+            className="absolute bottom-full left-0 right-0 mb-2.5 overflow-hidden rounded-2xl border border-slate-200 bg-white p-1.5 shadow-2xl"
+          >
+            <p className="px-2.5 pb-1 pt-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+              Create something new
+            </p>
+            <div className="grid grid-cols-1 gap-0.5">
+              <CreateMenuItems onSelect={() => setMobileCreateOpen(false)} />
+            </div>
+          </div>
+        )}
+
         <div className="grid grid-cols-5 items-center gap-0.5 sm:gap-1">
           {MOBILE_NAV.map(({ href, label, Icon, isAsk }) => {
             const active = href === "/" ? pathname === "/" : pathname.startsWith(href);
 
             if (isAsk) {
               return (
-                <Link
+                <button
                   key={href}
-                  href={href}
-                  className="flex min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl bg-qovra px-0.5 py-1.5 text-white shadow-sm active:scale-[0.96] transition"
+                  type="button"
+                  aria-expanded={mobileCreateOpen}
+                  aria-haspopup="menu"
+                  onClick={() => setMobileCreateOpen((v) => !v)}
+                  className="flex min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl bg-qovra px-0.5 py-1.5 text-white shadow-sm active:scale-[0.96] transition cursor-pointer"
                 >
-                  <Icon className="h-4 w-4 shrink-0" strokeWidth={2.2} aria-hidden="true" />
+                  <Icon
+                    className={`h-4 w-4 shrink-0 transition-transform duration-150 ${
+                      mobileCreateOpen ? "rotate-45" : ""
+                    }`}
+                    strokeWidth={2.2}
+                    aria-hidden="true"
+                  />
                   <span className="max-w-full truncate text-[9.5px] sm:text-[10px] font-semibold leading-none">
-                    {label}
+                    {mobileCreateOpen ? "Close" : label}
                   </span>
-                </Link>
+                </button>
               );
             }
 
@@ -247,6 +302,7 @@ export function Navbar() {
               <Link
                 key={href}
                 href={href}
+                onClick={() => setMobileCreateOpen(false)}
                 className={`flex min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-0.5 py-1.5 transition ${
                   active
                     ? "bg-indigo-50 text-indigo-700"

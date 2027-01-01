@@ -10,9 +10,10 @@
 
 <p align="center">
   <a href="https://quovra.chhatreshkhatri.com"><strong>Live Demo ↗</strong></a> ·
-  <a href="#features">Features</a> ·
   <a href="#preview">Preview</a> ·
+  <a href="#features">Features</a> ·
   <a href="#tech-stack">Tech Stack</a> ·
+  <a href="./docs/ARCHITECTURE.md">Architecture Guide</a> ·
   <a href="#local-setup">Local Setup</a>
 </p>
 
@@ -53,7 +54,7 @@ It brings together the best parts of community Q&A, long-form publishing, discus
 - Keyboard-first **Quick Search** (`Ctrl`/`⌘` + `K`) with relevance ranking and `#topic` filtering; pressing `Enter` opens full results at `/search?q=...`
 - Curated **Topics** directory (`/topics`) with descriptions, contributor counts, sorting (`Popular` / `A–Z`), and dedicated landing pages (`/topics/[slug]`)
 - **Saved** posts (`/saved`) synced across the Sidebar, profile dropdown, and owner-only profile tab
-- Modern responsive UX (down to `320px`) with a **floating bottom navigation bar** on mobile, independent scrollbar-free Sidebars/Right Rail, and **infinite scroll** lazy loading
+- Modern responsive UX (down to `320px`) with a persistent **`app/(main)/layout.tsx`** shell (zero layout shift across routes), a **floating bottom navigation bar** on mobile, independent scrollbar-free Sidebars/Right Rail, and **infinite scroll** lazy loading (`useInfiniteScroll` + `FeedFooter`)
 - Visibility-aware **live background refresh** so new posts, replies, and votes appear automatically across tabs and devices
 
 ### Security, Moderation & Reliability
@@ -88,7 +89,7 @@ It brings together the best parts of community Q&A, long-form publishing, discus
 | `/questions`, `/discussions`, `/articles`, `/guides`, `/reviews`, `/creative` | Dedicated browse pages for each content type |
 | `/topics`, `/topics/[slug]` | Curated topic directory and topic-specific feeds |
 | `/ask?type=...` | Unified composer with `Type`, `Language`, `Voice`, and AI polish |
-| `/questions/[id]` | Post detail, voting, Save, Share, Translate, AI answer, summary & replies |
+| `/questions/[id]/[slug]` *(and matching paths for each type)* | Post detail, voting, Save, Share, Translate, AI answer, summary & replies |
 | `/saved` | Saved posts bookmarked in the browser |
 | `/users/[id]` | Member profile (`Posts`, `Replies`, owner-only `Saved`) with inline section editing |
 | `/auth` | Focused Sign In & Registration experience |
@@ -125,6 +126,10 @@ npm run typecheck  # TypeScript check
 npm run lint       # ESLint check
 npm run build      # Production build
 ```
+
+## Documentation
+
+- [`docs/ARCHITECTURE.md`](./docs/ARCHITECTURE.md) — Complete engineering guide covering the database schema, all 16 API routes, auth & cross-tab sync, Gemini AI pipeline, SEO/sitemaps, and scale readiness.
 
 ## Screenshot Layout
 
