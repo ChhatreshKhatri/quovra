@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { Eye, EyeOff } from "lucide-react";
 import { useAuth } from "@/components/AuthProvider";
 import { BrandLogo } from "@/components/BrandLogo";
@@ -28,7 +28,7 @@ function getSafeNextUrl(raw: string | null): string {
 }
 
 function AuthPageContent() {
-  const { login } = useAuth();
+  const { login, session, ready } = useAuth();
   const router = useRouter();
   const searchParams = useSearchParams();
 
@@ -38,6 +38,14 @@ function AuthPageContent() {
       : "signin";
   const nextUrl = getSafeNextUrl(searchParams.get("next"));
 
+  useEffect(() => {
+    if (!ready || !session) return;
+    const timer = setTimeout(() => {
+      router.replace(nextUrl);
+    }, 2500);
+    return () => clearTimeout(timer);
+  }, [ready, session, nextUrl, router]);
+
   const [mode, setMode] = useState<AuthMode>(initialMode);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -45,6 +53,7 @@ function AuthPageContent() {
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [forgotMessage, setForgotMessage] = useState<string | null>(null);
 
   const isSignup = mode === "register";
   const strength = getPasswordStrength(password);
@@ -52,7 +61,42 @@ function AuthPageContent() {
   const switchMode = (next: AuthMode) => {
     setMode(next);
     setError(null);
+    setForgotMessage(null);
     setShowPassword(false);
+  };
+
+  const handleForgotSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setForgotMessage(null);
+
+    const trimmedEmail = email.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+      setError("Please enter a valid email address.");
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const res = await fetch("/api/auth/forgot-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: trimmedEmail }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data?.message ?? "Unable to send reset link.");
+        return;
+      }
+      setForgotMessage(
+        data?.message ??
+          "If an account exists for that email, we sent a one-time reset link."
+      );
+    } catch {
+      setError("Network error. Please try again.");
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -101,6 +145,39 @@ function AuthPageContent() {
     }
   };
 
+  if (!ready || session) {
+    return (
+      <div className="flex min-h-screen flex-col items-center justify-center px-4 text-center">
+        <div className="w-full max-w-[380px] rounded-3xl border border-slate-200/80 bg-white/95 p-8 shadow-sm space-y-4">
+          <div className="flex justify-center">
+            <BrandLogo size={38} className="rounded-xl" />
+          </div>
+          {session ? (
+            <>
+              <p className="text-sm font-semibold text-slate-900">
+                You&apos;re already signed in
+              </p>
+              <p className="text-xs text-slate-500">
+                Redirecting you back to Quovra...
+              </p>
+              <Link
+                href={nextUrl}
+                className="inline-flex rounded-full bg-qovra px-5 py-2 text-xs font-semibold text-white shadow-sm hover:brightness-110 transition"
+              >
+                Continue →
+              </Link>
+            </>
+          ) : (
+            <div className="space-y-3">
+              <div className="mx-auto h-6 w-6 animate-spin rounded-full border-2 border-indigo-200 border-t-indigo-600" />
+              <p className="text-xs text-slate-500">Checking session...</p>
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="flex min-h-screen flex-col justify-between px-4 py-6 sm:px-8">
       {/* Focused Auth Header */}
@@ -125,30 +202,63 @@ function AuthPageContent() {
       <main className="mx-auto my-8 w-full max-w-[420px]">
         <div className="rounded-3xl border border-slate-200/80 bg-white/95 p-7 sm:p-9 shadow-[0_8px_30px_-12px_rgba(15,23,42,0.08)]">
           {mode === "forgot" ? (
-            <div className="space-y-5">
+            <form onSubmit={handleForgotSubmit} className="space-y-5" noValidate>
               <div>
                 <h1 className="text-2xl font-bold tracking-tight text-slate-950">
                   Reset password
                 </h1>
                 <p className="mt-1.5 text-sm leading-relaxed text-slate-600">
-                  Automated password reset emails are not enabled yet on this deployment. If
-                  you lost access to your account, please contact the site administrator.
+                  Enter your account email and we&apos;ll send a one-time expiring link to set a new password.
                 </p>
               </div>
 
-              <div className="rounded-2xl border border-indigo-100 bg-indigo-50/60 px-4 py-3 text-xs leading-relaxed text-indigo-900">
-                Email verification and one-time expiring reset links will appear here once
-                transactional email delivery is connected.
+              <div>
+                <label
+                  htmlFor="forgot-email"
+                  className="mb-1.5 block text-sm font-semibold text-slate-800"
+                >
+                  Email
+                </label>
+                <input
+                  id="forgot-email"
+                  type="email"
+                  required
+                  autoComplete="email"
+                  placeholder="e.g. alex@quovra.com"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50/80 px-4 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 outline-none focus:border-indigo-500 focus:bg-white focus:ring-2 focus:ring-indigo-100 transition"
+                />
               </div>
+
+              {error && (
+                <p className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-red-700">
+                  {error}
+                </p>
+              )}
+
+              {forgotMessage && (
+                <p className="rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-medium text-emerald-800">
+                  {forgotMessage}
+                </p>
+              )}
+
+              <button
+                type="submit"
+                disabled={submitting}
+                className="w-full rounded-full bg-qovra py-3 text-sm font-semibold text-white shadow-sm hover:brightness-110 disabled:opacity-60 active:scale-[0.99] transition cursor-pointer"
+              >
+                {submitting ? "Sending link..." : "Send reset link"}
+              </button>
 
               <button
                 type="button"
                 onClick={() => switchMode("signin")}
-                className="w-full rounded-full bg-qovra py-3 text-sm font-semibold text-white shadow-sm hover:brightness-110 active:scale-[0.99] transition cursor-pointer"
+                className="w-full rounded-full border border-slate-200 bg-white py-2.5 text-sm font-medium text-slate-700 hover:border-indigo-200 hover:text-indigo-700 transition cursor-pointer"
               >
                 Back to sign in
               </button>
-            </div>
+            </form>
           ) : (
             <form onSubmit={handleSubmit} className="space-y-5" noValidate>
               <div>

@@ -1,0 +1,159 @@
+import crypto from "node:crypto";
+
+const DEFAULT_FROM_ADDRESS = "noreply@quovra.chhatreshkhatri.com";
+const DEFAULT_FROM_NAME = "Quovra";
+const SITE_URL =
+  process.env.NEXT_PUBLIC_SITE_URL || "https://quovra.chhatreshkhatri.com";
+
+export function createOneTimeToken(): { raw: string; hash: string } {
+  const raw = crypto.randomBytes(32).toString("hex");
+  const hash = hashToken(raw);
+  return { raw, hash };
+}
+
+export function hashToken(raw: string): string {
+  return crypto.createHash("sha256").update(raw).digest("hex");
+}
+
+function escapeHtml(str: string): string {
+  return str
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function buildEmailLayout({
+  heading,
+  body,
+  ctaLabel,
+  ctaUrl,
+  footer,
+}: {
+  heading: string;
+  body: string;
+  ctaLabel: string;
+  ctaUrl: string;
+  footer: string;
+}): string {
+  return `<!DOCTYPE html>
+<html lang="en">
+<body style="margin:0;padding:0;background:#f6f7fb;font-family:Inter,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#0f172a;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="padding:32px 16px;">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="100%" style="max-width:480px;background:#ffffff;border:1px solid #e2e8f0;border-radius:16px;padding:32px;">
+          <tr>
+            <td>
+              <p style="margin:0 0 20px;font-size:20px;font-weight:700;letter-spacing:-0.02em;color:#0f172a;">
+                Quo<span style="color:#4f46e5;">vra</span>
+              </p>
+              <h1 style="margin:0 0 12px;font-size:22px;font-weight:700;color:#0f172a;">
+                ${escapeHtml(heading)}
+              </h1>
+              <p style="margin:0 0 24px;font-size:14px;line-height:1.6;color:#475569;">
+                ${escapeHtml(body)}
+              </p>
+              <a href="${ctaUrl}" style="display:inline-block;padding:12px 24px;border-radius:9999px;background:linear-gradient(135deg,#4f46e5,#0891b2);color:#ffffff;font-size:14px;font-weight:600;text-decoration:none;">
+                ${escapeHtml(ctaLabel)}
+              </a>
+              <p style="margin:24px 0 0;font-size:12px;line-height:1.5;color:#94a3b8;">
+                ${escapeHtml(footer)}
+              </p>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
+}
+
+export async function sendEmail({
+  to,
+  subject,
+  html,
+  text,
+}: {
+  to: string;
+  subject: string;
+  html: string;
+  text: string;
+}): Promise<{ sent: boolean; skipped?: boolean; error?: string }> {
+  const accountId = process.env.CLOUDFLARE_ACCOUNT_ID;
+  const apiToken = process.env.CLOUDFLARE_EMAIL_API_TOKEN;
+  if (!accountId || !apiToken) {
+    if (process.env.NODE_ENV !== "production") {
+      console.info(
+        `[email skipped - CLOUDFLARE_ACCOUNT_ID/CLOUDFLARE_EMAIL_API_TOKEN unset] to=${to} subject="${subject}"`
+      );
+    }
+    return { sent: false, skipped: true };
+  }
+
+  try {
+    const res = await fetch(
+      `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(accountId)}/email/sending/send`,
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${apiToken}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          to,
+          from: {
+            address: process.env.EMAIL_FROM_ADDRESS || DEFAULT_FROM_ADDRESS,
+            name: process.env.EMAIL_FROM_NAME || DEFAULT_FROM_NAME,
+          },
+          subject,
+          html,
+          text,
+        }),
+      }
+    );
+
+    if (!res.ok) {
+      const errText = await res.text().catch(() => "");
+      console.error("Cloudflare Email Sending error:", res.status, errText);
+      return { sent: false, error: `Email provider returned ${res.status}` };
+    }
+    return { sent: true };
+  } catch (err) {
+    console.error("sendEmail error:", err);
+    return { sent: false, error: "Network error while sending email." };
+  }
+}
+
+export async function sendVerificationEmail(to: string, name: string, rawToken: string) {
+  const url = `${SITE_URL}/auth/verify?token=${encodeURIComponent(rawToken)}`;
+  return sendEmail({
+    to,
+    subject: "Verify your Quovra email",
+    html: buildEmailLayout({
+      heading: `Welcome to Quovra, ${name}!`,
+      body: "Click the button below to verify your email address. This one-time link expires in 24 hours.",
+      ctaLabel: "Verify email",
+      ctaUrl: url,
+      footer: "If you didn't create a Quovra account, you can safely ignore this email.",
+    }),
+    text: `Welcome to Quovra, ${name}!\n\nVerify your email (expires in 24 hours):\n${url}\n\nIf you didn't create a Quovra account, you can ignore this email.`,
+  });
+}
+
+export async function sendPasswordResetEmail(to: string, name: string, rawToken: string) {
+  const url = `${SITE_URL}/auth/reset-password?token=${encodeURIComponent(rawToken)}`;
+  return sendEmail({
+    to,
+    subject: "Reset your Quovra password",
+    html: buildEmailLayout({
+      heading: "Reset your password",
+      body: `Hi ${name}, click the button below to choose a new password for your Quovra account. This one-time link expires in 1 hour.`,
+      ctaLabel: "Reset password",
+      ctaUrl: url,
+      footer: "If you didn't request a password reset, you can safely ignore this email.",
+    }),
+    text: `Hi ${name},\n\nReset your Quovra password (expires in 1 hour):\n${url}\n\nIf you didn't request this, you can ignore this email.`,
+  });
+}

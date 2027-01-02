@@ -221,6 +221,10 @@ erDiagram
 | `PATCH` | `/api/user/saved` | **Yes** | Atomically toggle a post ID via `$addToSet` / `$pull` (max 200) |
 | `DELETE` | `/api/user/saved` | **Yes** | Clear all saved posts for the authenticated user |
 | `PATCH` | `/api/user/topics` | **Yes** | Atomically follow/unfollow a topic via `$addToSet` / `$pull` on `User.tags` (max 8) |
+| `POST` | `/api/auth/forgot-password` | Public* | Sends 1-hour one-time password reset link via Resend (generic response prevents enumeration) |
+| `POST` | `/api/auth/reset-password` | Public* | Consumes SHA-256 hashed one-time token & updates bcrypt password |
+| `POST` | `/api/auth/verify-email` | Public | Consumes 24-hour SHA-256 hashed verification token |
+| `POST` | `/api/auth/resend-verification` | **Yes*** | Sends fresh 24-hour verification link to signed-in user |
 
 *\*Rate-limited via `lib/rateLimit.ts` (sliding window per IP).*
 
@@ -257,6 +261,7 @@ sequenceDiagram
 
 - **Dual server auth ([auth.ts](file:///D:/Code/Projects/quovra/lib/auth.ts)):** `getAuthUserId()` checks `Authorization: Bearer <token>` first, then falls back to the `HttpOnly` `quovra_token` cookie (`SameSite=Lax`, `Secure` in prod).
 - **Cross-tab consistency ([AuthProvider.tsx](file:///D:/Code/Projects/quovra/components/AuthProvider.tsx)):** Signing in or out in one tab immediately updates every other open tab via `BroadcastChannel("quovra-auth")` plus the `storage` event fallback.
+- **Transactional email (`lib/email.ts`):** Uses the **Cloudflare Email Sending REST API** (`POST /accounts/{account_id}/email/sending/send`) with sender `noreply@quovra.chhatreshkhatri.com` (`EMAIL_FROM_ADDRESS` / `EMAIL_FROM_NAME` overrides) and zero extra packages. Tokens are `crypto.randomBytes(32)` stored as SHA-256 hashes in MongoDB (never plaintext).
 - **No accidental guest AI usage:** All `/api/ai/*` routes reject unauthenticated calls with `401 Unauthorized`.
 
 ---

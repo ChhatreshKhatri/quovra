@@ -5,6 +5,7 @@ import { signToken, toPublicUser } from "@/lib/auth";
 import { User } from "@/lib/models/User";
 import { checkRateLimit, getClientIp } from "@/lib/rateLimit";
 import { moderateContent } from "@/lib/moderation";
+import { createOneTimeToken, sendVerificationEmail } from "@/lib/email";
 import { toApiErrorResponse } from "@/lib/apiError";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -60,7 +61,17 @@ export async function POST(request: Request) {
     }
 
     const hashedPassword = await bcrypt.hash(password, 12);
-    const newUser = await User.create({ name, email, password: hashedPassword });
+    const { raw: verifyRaw, hash: verifyHash } = createOneTimeToken();
+    const newUser = await User.create({
+      name,
+      email,
+      password: hashedPassword,
+      emailVerified: false,
+      emailVerifyTokenHash: verifyHash,
+      emailVerifyExpires: new Date(Date.now() + 24 * 60 * 60 * 1000),
+    });
+    // Best-effort verification email — never blocks account creation if provider isn't configured yet
+    void sendVerificationEmail(newUser.email, newUser.name, verifyRaw);
     const token = signToken({ email: newUser.email, id: newUser._id.toString() });
     const response = NextResponse.json(
       { result: toPublicUser(newUser, true), token },

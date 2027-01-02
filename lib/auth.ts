@@ -55,6 +55,7 @@ export function toPublicUser(
     email?: string;
     about?: string;
     tags?: string[];
+    emailVerified?: boolean;
     joinedOn?: Date | string;
   },
   includeEmail = false

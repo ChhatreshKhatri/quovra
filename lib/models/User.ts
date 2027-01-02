@@ -7,6 +7,11 @@ export interface IUser {
   about?: string;
   tags: string[];
   savedPosts: string[];
+  emailVerified: boolean;
+  emailVerifyTokenHash?: string | null;
+  emailVerifyExpires?: Date | null;
+  resetPasswordTokenHash?: string | null;
+  resetPasswordExpires?: Date | null;
   joinedOn: Date;
 }
 
@@ -17,6 +22,11 @@ const userSchema = new Schema<IUser>({
   about: { type: String, default: "" },
   tags: { type: [String], default: [] },
   savedPosts: { type: [String], default: [] },
+  emailVerified: { type: Boolean, default: false },
+  emailVerifyTokenHash: { type: String, default: null },
+  emailVerifyExpires: { type: Date, default: null },
+  resetPasswordTokenHash: { type: String, default: null },
+  resetPasswordExpires: { type: Date, default: null },
   joinedOn: { type: Date, default: Date.now },
 });
 
