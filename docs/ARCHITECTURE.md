@@ -223,6 +223,7 @@ erDiagram
 | `PATCH` | `/api/user/update/[id]` | **Owner** | Update profile name, unique `@username`, bio, and interest topics |
 | `PATCH` | `/api/user/change-password` | **Yes** | Verifies current password, updates bcrypt hash, invalidates old sessions, refreshes current JWT |
 | `POST/PATCH` | `/api/user/change-email` | **Yes** | Sends 6-digit OTPs to **both** old & new emails, then swaps email on dual verification |
+| `DELETE` | `/api/user/delete` | **Yes** | Password-confirmed permanent account deletion (rate-limited `3 / min`, clears cookie) |
 | `GET` | `/api/user/saved` | **Yes** | Fetch saved post IDs (or `?full=1` for saved posts in newest-first order) |
 | `PATCH` | `/api/user/saved` | **Yes** | Atomically toggle a post ID via `$addToSet` / `$pull` (max 200) |
 | `DELETE` | `/api/user/saved` | **Yes** | Clear all saved posts for the authenticated user |
@@ -267,7 +268,7 @@ sequenceDiagram
 
 - **Dual server auth ([auth.ts](file:///D:/Code/Projects/quovra/lib/auth.ts)):** `getAuthUserId()` checks `Authorization: Bearer <token>` first, then falls back to the `HttpOnly` `quovra_token` cookie (`SameSite=Lax`, `Secure` in prod).
 - **Cross-tab consistency ([AuthProvider.tsx](file:///D:/Code/Projects/quovra/components/AuthProvider.tsx)):** Signing in or out in one tab immediately updates every other open tab via `BroadcastChannel("quovra-auth")` plus the `storage` event fallback.
-- **Transactional email (`lib/email.ts`):** Uses the **Cloudflare Email Sending REST API** (`POST /accounts/{account_id}/email/sending/send`) with sender `noreply@quovra.chhatreshkhatri.com` (`EMAIL_FROM_ADDRESS` / `EMAIL_FROM_NAME` overrides) and zero extra packages. Tokens are `crypto.randomBytes(32)` stored as SHA-256 hashes in MongoDB (never plaintext).
+- **Transactional email (`lib/email.ts`):** Uses **Resend** (`https://api.resend.com/emails`) when `RESEND_API_KEY` is set (free tier: 3,000 emails/mo to any recipient) and automatically falls back to **Cloudflare Email Sending REST API** when only `CLOUDFLARE_ACCOUNT_ID` + `CLOUDFLARE_EMAIL_API_TOKEN` are set. Sender: `noreply@quovra.chhatreshkhatri.com`. Tokens/OTPs are generated with `crypto` and stored as SHA-256 hashes (never plaintext).
 - **No accidental guest AI usage:** All `/api/ai/*` routes reject unauthenticated calls with `401 Unauthorized`.
 
 ---

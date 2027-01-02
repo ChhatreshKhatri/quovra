@@ -39,7 +39,16 @@ export async function POST(request: Request) {
           emailVerifyExpires: new Date(Date.now() + 15 * 60 * 1000),
         },
       });
-      await sendVerificationOtpEmail(user.email, user.name, otp);
+      const emailResult = await sendVerificationOtpEmail(user.email, user.name, otp);
+      if (!emailResult.sent && !emailResult.skipped) {
+        return NextResponse.json(
+          {
+            message:
+              "Could not deliver the verification email right now. Please try again later or contact support.",
+          },
+          { status: 502 }
+        );
+      }
     }
 
     return NextResponse.json({

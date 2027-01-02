@@ -65,9 +65,11 @@ function SidebarLink({
 
 export function Sidebar() {
   const pathname = usePathname();
-  const { session } = useAuth();
+  const { session, ready } = useAuth();
   const isActive = (href: string) => (href === "/" ? pathname === "/" : pathname.startsWith(href));
-  const primaryItems = PRIMARY_NAV.filter((item) => item.href !== ROUTES.saved || Boolean(session));
+  const primaryItems = PRIMARY_NAV.filter(
+    (item) => item.href !== ROUTES.saved || Boolean(ready && session)
+  );
 
   return (
     <aside className="hidden md:block w-44 shrink-0 self-start sticky top-24">

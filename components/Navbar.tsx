@@ -66,7 +66,7 @@ function CreateMenuItems({ onSelect }: { onSelect: () => void }) {
 }
 
 export function Navbar() {
-  const { session, logout } = useAuth();
+  const { session, ready, logout } = useAuth();
   const router = useRouter();
   const pathname = usePathname();
   const [searchOpen, setSearchOpen] = useState(false);
@@ -166,7 +166,12 @@ export function Navbar() {
               )}
             </div>
 
-            {session ? (
+            {!ready ? (
+              <span
+                aria-hidden="true"
+                className="inline-flex h-8 w-8 rounded-full bg-slate-200/80 animate-pulse"
+              />
+            ) : session ? (
               <div ref={menuRef} className="relative">
                 <button
                   type="button"

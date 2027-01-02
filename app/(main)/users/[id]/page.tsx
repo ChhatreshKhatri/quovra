@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { Eye, EyeOff, Pencil, X } from "lucide-react";
 import { PostCard } from "@/components/PostCard";
@@ -15,7 +15,8 @@ import type { QuestionItem, UserProfile } from "@/types";
 
 export default function UserProfilePage() {
   const { id } = useParams<{ id: string }>();
-  const { session, updateUser, login } = useAuth();
+  const router = useRouter();
+  const { session, updateUser, login, logout } = useAuth();
   const { showToast } = useToast();
 
   const [profile, setProfile] = useState<UserProfile | null>(null);
@@ -66,6 +67,10 @@ export default function UserProfilePage() {
   const [verifyOtp, setVerifyOtp] = useState("");
   const [verifySent, setVerifySent] = useState(false);
   const [verifyBusy, setVerifyBusy] = useState(false);
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [deletePassword, setDeletePassword] = useState("");
+  const [deletingAccount, setDeletingAccount] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const SUGGESTED_TOPICS = [
     "web-development",
@@ -258,6 +263,42 @@ export default function UserProfilePage() {
       setPasswordError("Network error while updating password.");
     } finally {
       setUpdatingPassword(false);
+    }
+  };
+
+  const handleDeleteAccount = async () => {
+    if (!session) return;
+    setDeleteError(null);
+    if (!deletePassword) {
+      setDeleteError("Enter your password to confirm deletion.");
+      return;
+    }
+    setDeletingAccount(true);
+    try {
+      const res = await fetch("/api/user/delete", {
+        method: "DELETE",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${session.token}`,
+        },
+        body: JSON.stringify({ password: deletePassword }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        setDeleteError(data?.message ?? "Could not delete account.");
+        return;
+      }
+      showToast({
+        title: "Account deleted",
+        message: "Your Quovra account has been permanently removed.",
+        variant: "info",
+      });
+      logout();
+      router.push("/");
+    } catch {
+      setDeleteError("Network error while deleting account.");
+    } finally {
+      setDeletingAccount(false);
     }
   };
 
@@ -843,6 +884,65 @@ export default function UserProfilePage() {
                       >
                         {updatingPassword ? "Updating..." : "Update password"}
                       </button>
+                    </div>
+                  )}
+
+                  {editSection === "all" && (
+                    <div className="space-y-2.5 border-t border-red-100 pt-4 max-w-md">
+                      <div>
+                        <h3 className="text-sm font-bold text-red-700">Danger zone</h3>
+                        <p className="text-xs text-slate-500">
+                          Permanently delete your account. This action cannot be undone.
+                        </p>
+                      </div>
+                      {!showDeleteConfirm ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setShowDeleteConfirm(true);
+                            setDeleteError(null);
+                            setDeletePassword("");
+                          }}
+                          className="rounded-full border border-red-200 bg-red-50 px-4 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-600 hover:text-white transition cursor-pointer"
+                        >
+                          Delete account
+                        </button>
+                      ) : (
+                        <div className="space-y-2.5 rounded-xl border border-red-200 bg-red-50/50 p-3">
+                          <input
+                            type="password"
+                            autoComplete="current-password"
+                            placeholder="Confirm your password"
+                            value={deletePassword}
+                            onChange={(e) => setDeletePassword(e.target.value)}
+                            className="w-full rounded-xl border border-red-200 bg-white px-3.5 py-2 text-sm outline-none focus:border-red-500"
+                          />
+                          {deleteError && (
+                            <p className="text-xs font-medium text-red-700">{deleteError}</p>
+                          )}
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              disabled={deletingAccount || !deletePassword}
+                              onClick={handleDeleteAccount}
+                              className="rounded-full bg-red-600 px-4 py-1.5 text-xs font-semibold text-white hover:bg-red-700 disabled:opacity-50 transition cursor-pointer"
+                            >
+                              {deletingAccount ? "Deleting..." : "Permanently delete"}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setShowDeleteConfirm(false);
+                                setDeletePassword("");
+                                setDeleteError(null);
+                              }}
+                              className="text-xs text-slate-600 hover:text-slate-900 cursor-pointer"
+                            >
+                              Cancel
+                            </button>
+                          </div>
+                        </div>
+                      )}
                     </div>
                   )}
                 </form>

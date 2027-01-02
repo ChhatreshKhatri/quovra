@@ -68,10 +68,16 @@ export async function POST(request: Request) {
       },
     });
 
-    await Promise.all([
+    const [oldRes, newRes] = await Promise.all([
       sendEmailChangeOtpEmail(user.email, user.name, oldCode.otp, "old", newEmail),
       sendEmailChangeOtpEmail(newEmail, user.name, newCode.otp, "new", newEmail),
     ]);
+    if ((!oldRes.sent && !oldRes.skipped) || (!newRes.sent && !newRes.skipped)) {
+      return NextResponse.json(
+        { message: "Could not deliver verification codes right now. Please try again later." },
+        { status: 502 }
+      );
+    }
 
     return NextResponse.json({
       pendingEmail: newEmail,

@@ -86,12 +86,47 @@ export async function sendEmail({
   html: string;
   text: string;
 }): Promise<{ sent: boolean; skipped?: boolean; error?: string }> {
+  const fromAddress = process.env.EMAIL_FROM_ADDRESS || DEFAULT_FROM_ADDRESS;
+  const fromName = process.env.EMAIL_FROM_NAME || DEFAULT_FROM_NAME;
+
+  // Primary provider: Resend (free tier: 3,000 emails/mo to any recipient)
+  const resendApiKey = process.env.RESEND_API_KEY;
+  if (resendApiKey) {
+    try {
+      const res = await fetch("https://api.resend.com/emails", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${resendApiKey}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          from: `${fromName} <${fromAddress}>`,
+          to,
+          subject,
+          html,
+          text,
+        }),
+      });
+
+      if (!res.ok) {
+        const errText = await res.text().catch(() => "");
+        console.error("Resend error:", res.status, errText);
+        return { sent: false, error: `Email provider returned ${res.status}` };
+      }
+      return { sent: true };
+    } catch (err) {
+      console.error("sendEmail (Resend) error:", err);
+      return { sent: false, error: "Network error while sending email." };
+    }
+  }
+
+  // Fallback provider: Cloudflare Email Sending REST API (requires Workers Paid for arbitrary recipients)
   const accountId = process.env.CLOUDFLARE_ACCOUNT_ID;
   const apiToken = process.env.CLOUDFLARE_EMAIL_API_TOKEN;
   if (!accountId || !apiToken) {
     if (process.env.NODE_ENV !== "production") {
       console.info(
-        `[email skipped - CLOUDFLARE_ACCOUNT_ID/CLOUDFLARE_EMAIL_API_TOKEN unset] to=${to} subject="${subject}"`
+        `[email skipped - no email provider configured] to=${to} subject="${subject}"`
       );
     }
     return { sent: false, skipped: true };
@@ -108,10 +143,7 @@ export async function sendEmail({
         },
         body: JSON.stringify({
           to,
-          from: {
-            address: process.env.EMAIL_FROM_ADDRESS || DEFAULT_FROM_ADDRESS,
-            name: process.env.EMAIL_FROM_NAME || DEFAULT_FROM_NAME,
-          },
+          from: { address: fromAddress, name: fromName },
           subject,
           html,
           text,
@@ -126,7 +158,7 @@ export async function sendEmail({
     }
     return { sent: true };
   } catch (err) {
-    console.error("sendEmail error:", err);
+    console.error("sendEmail (Cloudflare) error:", err);
     return { sent: false, error: "Network error while sending email." };
   }
 }
