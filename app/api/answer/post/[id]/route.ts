@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import mongoose from "mongoose";
 import { connectDB } from "@/lib/db";
 import { getAuthUserId } from "@/lib/auth";
+import { checkRateLimit } from "@/lib/rateLimit";
 import { Question } from "@/lib/models/Question";
 import { moderateContent } from "@/lib/moderation";
 import { LIMITS } from "@/lib/constants";
@@ -14,6 +15,14 @@ export async function PATCH(
   const userId = getAuthUserId(request);
   if (!userId) {
     return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
+  }
+
+  const limit = checkRateLimit(`reply:${userId}`, 12, 60_000);
+  if (!limit.allowed) {
+    return NextResponse.json(
+      { message: `Too many replies submitted. Please wait ${limit.retryAfterSec}s.` },
+      { status: 429, headers: { "Retry-After": String(limit.retryAfterSec) } }
+    );
   }
 
   const { id } = await context.params;

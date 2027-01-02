@@ -2,6 +2,7 @@ import mongoose, { Schema, type Model } from "mongoose";
 
 export interface IUser {
   name: string;
+  username?: string;
   email: string;
   password: string;
   about?: string;
@@ -12,11 +13,13 @@ export interface IUser {
   emailVerifyExpires?: Date | null;
   resetPasswordTokenHash?: string | null;
   resetPasswordExpires?: Date | null;
+  passwordChangedAt?: Date | null;
   joinedOn: Date;
 }
 
 const userSchema = new Schema<IUser>({
   name: { type: String, required: true, trim: true },
+  username: { type: String, trim: true, lowercase: true, unique: true, sparse: true },
   email: { type: String, required: true, trim: true, lowercase: true },
   password: { type: String, required: true },
   about: { type: String, default: "" },
@@ -27,6 +30,7 @@ const userSchema = new Schema<IUser>({
   emailVerifyExpires: { type: Date, default: null },
   resetPasswordTokenHash: { type: String, default: null },
   resetPasswordExpires: { type: Date, default: null },
+  passwordChangedAt: { type: Date, default: null },
   joinedOn: { type: Date, default: Date.now },
 });
 

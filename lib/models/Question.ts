@@ -22,6 +22,8 @@ export interface IQuestion {
   isOfficial: boolean;
   postType: "question" | "discussion" | "blog" | "guide" | "review" | "poem";
   language: string;
+  rating?: number;
+  coverImage?: string;
   answer: IAnswer[];
 }
 
@@ -50,6 +52,8 @@ const questionSchema = new Schema<IQuestion>({
     default: "question",
   },
   language: { type: String, default: "en", trim: true, lowercase: true },
+  rating: { type: Number, min: 1, max: 5 },
+  coverImage: { type: String, trim: true },
   answer: { type: [answerSchema], default: [] },
 });
 

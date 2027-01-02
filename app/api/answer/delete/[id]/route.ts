@@ -35,7 +35,7 @@ export async function PATCH(
     if (!target) {
       return NextResponse.json({ message: "Answer not found." }, { status: 404 });
     }
-    if (target.userId && target.userId !== userId) {
+    if (!target.userId || target.userId !== userId) {
       return NextResponse.json({ message: "Forbidden" }, { status: 403 });
     }
 

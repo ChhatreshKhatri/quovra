@@ -31,10 +31,54 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [session, setSession] = useState<AuthSession | null>(null);
   const [ready, setReady] = useState(false);
 
+  const broadcast = (type: "login" | "logout") => {
+    if (typeof BroadcastChannel !== "undefined") {
+      try {
+        const ch = new BroadcastChannel(CHANNEL_NAME);
+        ch.postMessage({ type });
+        ch.close();
+      } catch {
+        // ignore channel errors
+      }
+    }
+  };
+
   useEffect(() => {
+    const verifyServerSession = async (stored: AuthSession | null) => {
+      if (!stored) return;
+      try {
+        const res = await fetch("/api/user/me", {
+          headers: { Authorization: `Bearer ${stored.token}` },
+          cache: "no-store",
+        });
+        if (res.status === 401) {
+          // Account deleted or token expired/invalid — sign out everywhere
+          setSession(null);
+          window.localStorage.removeItem(STORAGE_KEY);
+          broadcast("logout");
+          void fetch("/api/user/logout", { method: "POST" }).catch(() => {});
+          return;
+        }
+        if (res.ok) {
+          const data = await res.json();
+          if (data?.user?._id) {
+            const refreshed: AuthSession = { ...stored, result: data.user };
+            setSession(refreshed);
+            window.localStorage.setItem(STORAGE_KEY, JSON.stringify(refreshed));
+          }
+        }
+      } catch {
+        // Ignore transient network errors — don't log out offline users
+      }
+    };
+
     const syncFromStorage = () => {
-      setSession(readStoredSession());
+      const stored = readStoredSession();
+      setSession(stored);
       setReady(true);
+      if (stored) {
+        void verifyServerSession(stored);
+      }
     };
 
     // Defer initial hydration read to avoid synchronous setState-in-effect lint warning
@@ -66,18 +110,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       channel?.close();
     };
   }, []);
-
-  const broadcast = (type: "login" | "logout") => {
-    if (typeof BroadcastChannel !== "undefined") {
-      try {
-        const ch = new BroadcastChannel(CHANNEL_NAME);
-        ch.postMessage({ type });
-        ch.close();
-      } catch {
-        // ignore channel errors
-      }
-    }
-  };
 
   const login = (next: AuthSession) => {
     setSession(next);

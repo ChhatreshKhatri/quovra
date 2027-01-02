@@ -1,6 +1,7 @@
 import { GoogleGenAI } from "@google/genai";
 import { NextResponse } from "next/server";
 import { getAuthUserId } from "@/lib/auth";
+import { checkRateLimit } from "@/lib/rateLimit";
 import { toApiErrorResponse } from "@/lib/apiError";
 
 export const runtime = "nodejs";
@@ -16,6 +17,14 @@ export async function POST(request: Request) {
     return NextResponse.json(
       { message: "Please sign in to use Quovra AI." },
       { status: 401 }
+    );
+  }
+
+  const limit = checkRateLimit(`ai-assist:${userId}`, 15, 60_000);
+  if (!limit.allowed) {
+    return NextResponse.json(
+      { message: `Too many AI polish requests. Please wait ${limit.retryAfterSec}s.` },
+      { status: 429, headers: { "Retry-After": String(limit.retryAfterSec) } }
     );
   }
 

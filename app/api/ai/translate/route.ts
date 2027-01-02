@@ -1,6 +1,7 @@
 import { GoogleGenAI } from "@google/genai";
 import { NextResponse } from "next/server";
 import { getAuthUserId } from "@/lib/auth";
+import { checkRateLimit } from "@/lib/rateLimit";
 import { getLanguageMeta, isValidLanguageCode } from "@/lib/languages";
 import { toApiErrorResponse } from "@/lib/apiError";
 
@@ -15,6 +16,14 @@ export async function POST(request: Request) {
     return NextResponse.json(
       { message: "Please sign in to translate posts with Quovra AI." },
       { status: 401 }
+    );
+  }
+
+  const limit = checkRateLimit(`ai-translate:${userId}`, 12, 60_000);
+  if (!limit.allowed) {
+    return NextResponse.json(
+      { message: `Too many translation requests. Please wait ${limit.retryAfterSec}s.` },
+      { status: 429, headers: { "Retry-After": String(limit.retryAfterSec) } }
     );
   }
 

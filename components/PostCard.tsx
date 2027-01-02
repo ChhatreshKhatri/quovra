@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Star } from "lucide-react";
 import { BrandLogo } from "./BrandLogo";
 import type { QuestionItem } from "@/types";
 import { getPostTypeMeta, estimateReadTime } from "@/lib/postTypes";
@@ -62,11 +63,19 @@ export function PostCard({ post: question }: { post: QuestionItem }) {
               Guide
             </span>
           ) : !isQuestion ? (
-            <span
-              className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${postTypeMeta.badgeClass}`}
-            >
-              {postTypeMeta.label}
-            </span>
+            <div className="flex items-center gap-1.5">
+              {postTypeMeta.value === "review" && question.rating && (
+                <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-700 ring-1 ring-inset ring-amber-200/70">
+                  <Star className="h-3 w-3 fill-current" aria-hidden="true" />
+                  <span>{question.rating}/5</span>
+                </span>
+              )}
+              <span
+                className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${postTypeMeta.badgeClass}`}
+              >
+                {postTypeMeta.label}
+              </span>
+            </div>
           ) : answers > 0 ? (
             <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700 ring-1 ring-inset ring-emerald-200/70">
               <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />

@@ -44,6 +44,7 @@ export default function UserProfilePage() {
 
   const [editSection, setEditSection] = useState<null | "all" | "about" | "topics">(null);
   const [name, setName] = useState("");
+  const [username, setUsername] = useState("");
   const [about, setAbout] = useState("");
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
   const [tagQuery, setTagQuery] = useState("");
@@ -64,6 +65,7 @@ export default function UserProfilePage() {
   const openEdit = (section: "all" | "about" | "topics") => {
     if (profile) {
       setName(profile.name);
+      setUsername(profile.username ?? "");
       setAbout(profile.about ?? "");
       setSelectedTags(profile.tags ?? []);
       setTagQuery("");
@@ -151,7 +153,9 @@ export default function UserProfilePage() {
   }, [questions, id]);
 
   const handle = profile
-    ? profile.name.toLowerCase().replace(/[^a-z0-9]+/g, "").slice(0, 24) || "member"
+    ? profile.username ||
+      profile.name.toLowerCase().replace(/[^a-z0-9]+/g, "").slice(0, 24) ||
+      "member"
     : "";
 
   const handleSave = async (e: React.FormEvent) => {
@@ -173,6 +177,9 @@ export default function UserProfilePage() {
         },
         body: JSON.stringify({
           name: name.trim() || profile?.name || "",
+          ...(editSection === "all" && username.trim()
+            ? { username: username.trim().toLowerCase().replace(/^@+/, "") }
+            : {}),
           about: about.trim(),
           tags: finalTags.slice(0, 8),
         }),
@@ -262,18 +269,43 @@ export default function UserProfilePage() {
                   </div>
 
                   {editSection === "all" && (
-                    <div>
-                      <label htmlFor="profile-name" className="block text-sm font-medium text-slate-700 mb-1">
-                        Display name
-                      </label>
-                      <input
-                        id="profile-name"
-                        type="text"
-                        required
-                        value={name}
-                        onChange={(e) => setName(e.target.value)}
-                        className="w-full max-w-md rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-sm outline-none focus:border-indigo-500 focus:bg-white focus:ring-2 focus:ring-indigo-100"
-                      />
+                    <div className="space-y-3">
+                      <div>
+                        <label htmlFor="profile-name" className="block text-sm font-medium text-slate-700 mb-1">
+                          Display name
+                        </label>
+                        <input
+                          id="profile-name"
+                          type="text"
+                          required
+                          maxLength={60}
+                          value={name}
+                          onChange={(e) => setName(e.target.value)}
+                          className="w-full max-w-md rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-sm outline-none focus:border-indigo-500 focus:bg-white focus:ring-2 focus:ring-indigo-100"
+                        />
+                      </div>
+                      <div>
+                        <label htmlFor="profile-username" className="block text-sm font-medium text-slate-700 mb-1">
+                          Username <span className="font-normal text-slate-400">· unique @handle</span>
+                        </label>
+                        <div className="flex max-w-md items-center overflow-hidden rounded-xl border border-slate-200 bg-slate-50 focus-within:border-indigo-500 focus-within:bg-white focus-within:ring-2 focus-within:ring-indigo-100">
+                          <span className="pl-3.5 text-sm text-slate-400">@</span>
+                          <input
+                            id="profile-username"
+                            type="text"
+                            maxLength={24}
+                            placeholder="e.g. alex_dev"
+                            value={username}
+                            onChange={(e) =>
+                              setUsername(e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, ""))
+                            }
+                            className="w-full bg-transparent px-1.5 py-2 text-sm outline-none placeholder:text-slate-400"
+                          />
+                        </div>
+                        <p className="mt-1 text-[11px] text-slate-400">
+                          3–24 characters: lowercase letters, numbers, or underscores.
+                        </p>
+                      </div>
                     </div>
                   )}
 

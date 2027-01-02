@@ -24,7 +24,7 @@ export async function DELETE(
     if (!existing) {
       return NextResponse.json({ message: "Question not found." }, { status: 404 });
     }
-    if (existing.userId && existing.userId !== userId) {
+    if (!existing.userId || existing.userId !== userId) {
       return NextResponse.json({ message: "Forbidden" }, { status: 403 });
     }
 

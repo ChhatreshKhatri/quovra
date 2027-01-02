@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { connectDB } from "@/lib/db";
 import { getAuthUserId } from "@/lib/auth";
+import { checkRateLimit } from "@/lib/rateLimit";
 import { Question } from "@/lib/models/Question";
 import { moderateContent } from "@/lib/moderation";
 import { isValidPostType } from "@/lib/postTypes";
@@ -12,6 +13,14 @@ export async function POST(request: Request) {
   const userId = getAuthUserId(request);
   if (!userId) {
     return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
+  }
+
+  const limit = checkRateLimit(`ask:${userId}`, 5, 60_000);
+  if (!limit.allowed) {
+    return NextResponse.json(
+      { message: `Too many posts submitted. Please wait ${limit.retryAfterSec}s.` },
+      { status: 429, headers: { "Retry-After": String(limit.retryAfterSec) } }
+    );
   }
 
   try {
@@ -29,6 +38,16 @@ export async function POST(request: Request) {
     const language = isValidLanguageCode(body?.language)
       ? body.language.trim().toLowerCase()
       : "en";
+    const rawRating = Number(body?.rating);
+    const rating =
+      postType === "review" && Number.isInteger(rawRating) && rawRating >= 1 && rawRating <= 5
+        ? rawRating
+        : undefined;
+    const rawCover = typeof body?.coverImage === "string" ? body.coverImage.trim() : "";
+    const coverImage =
+      postType === "blog" && /^https:\/\/.+/i.test(rawCover) && rawCover.length <= 500
+        ? rawCover
+        : undefined;
 
     if (!questionTitle || !questionBody || questionTags.length === 0 || !userPosted) {
       return NextResponse.json(
@@ -70,6 +89,8 @@ export async function POST(request: Request) {
       userId,
       postType,
       language,
+      ...(rating !== undefined ? { rating } : {}),
+      ...(coverImage ? { coverImage } : {}),
     });
 
     return NextResponse.json(created, { status: 201 });

@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import mongoose from "mongoose";
 import { connectDB } from "@/lib/db";
 import { getAuthUserId, toPublicUser } from "@/lib/auth";
+import { checkRateLimit } from "@/lib/rateLimit";
+import { LIMITS } from "@/lib/constants";
 import { User } from "@/lib/models/User";
 import { moderateContent } from "@/lib/moderation";
 
@@ -22,20 +24,48 @@ export async function PATCH(
     return NextResponse.json({ message: "Forbidden" }, { status: 403 });
   }
 
+  const limit = checkRateLimit(`update-profile:${userId}`, 10, 60_000);
+  if (!limit.allowed) {
+    return NextResponse.json(
+      { message: `Too many profile updates. Please wait ${limit.retryAfterSec}s.` },
+      { status: 429, headers: { "Retry-After": String(limit.retryAfterSec) } }
+    );
+  }
+
   try {
     const body = await request.json();
     const name = String(body?.name ?? "").trim();
+    const rawUsername = typeof body?.username === "string" ? body.username.trim().toLowerCase().replace(/^@+/, "") : "";
     const about = String(body?.about ?? "").trim();
     const tags: string[] = Array.isArray(body?.tags)
-      ? body.tags.map((t: unknown) => String(t).trim()).filter(Boolean)
+      ? body.tags
+          .map((t: unknown) => String(t).trim().slice(0, LIMITS.maxTopicChars))
+          .filter(Boolean)
+          .slice(0, LIMITS.maxProfileTopics)
       : [];
 
-    if (!name) {
-      return NextResponse.json({ message: "Name is required." }, { status: 400 });
+    if (!name || name.length > 60) {
+      return NextResponse.json(
+        { message: "Name must be between 1 and 60 characters." },
+        { status: 400 }
+      );
+    }
+    if (rawUsername && !/^[a-z0-9_]{3,24}$/.test(rawUsername)) {
+      return NextResponse.json(
+        { message: "Username must be 3–24 characters using lowercase letters, numbers, or underscores." },
+        { status: 400 }
+      );
+    }
+    if (about.length > 500) {
+      return NextResponse.json(
+        { message: "Bio must be 500 characters or fewer." },
+        { status: 400 }
+      );
     }
 
     const mod = await moderateContent({
       "display name": name,
+      ...(rawUsername ? { username: rawUsername } : {}),
       bio: about,
       topics: tags.join(", "),
     });
@@ -44,9 +74,19 @@ export async function PATCH(
     }
 
     await connectDB();
+    if (rawUsername) {
+      const taken = await User.findOne({ username: rawUsername, _id: { $ne: id } }).select("_id").lean();
+      if (taken) {
+        return NextResponse.json(
+          { message: `Username @${rawUsername} is already taken.` },
+          { status: 409 }
+        );
+      }
+    }
+
     const updated = await User.findByIdAndUpdate(
       id,
-      { $set: { name, about, tags } },
+      { $set: { name, about, tags, ...(rawUsername ? { username: rawUsername } : {}) } },
       { new: true }
     );
     if (!updated) {

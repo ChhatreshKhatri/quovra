@@ -148,6 +148,7 @@ erDiagram
   USERS {
     ObjectId _id
     string name
+    string username "optional unique @handle (3-24 chars)"
     string email
     string password "bcrypt hash"
     string about
@@ -171,6 +172,8 @@ erDiagram
     boolean isOfficial "Quovra Team badge"
     string postType "question|discussion|blog|guide|review|poem"
     string language "ISO code (default: en)"
+    number rating "optional 1-5 rating for reviews"
+    string coverImage "optional https cover URL for articles"
     Answer[] answer "embedded subdocuments"
   }
 
@@ -216,6 +219,7 @@ erDiagram
 | `POST` | `/api/user/login` | Public* | Verify credentials, issue 7-day JWT + `HttpOnly` cookie |
 | `POST` | `/api/user/logout` | Public | Clear `HttpOnly` `quovra_token` cookie (`maxAge: 0`) |
 | `GET` | `/api/user/getAllUsers` | Public | Return public user profiles (no password/email) |
+| `GET` | `/api/user/me` | **Yes** | Verifies the signed-in account still exists in MongoDB; clears cookie & returns `401` if deleted |
 | `PATCH` | `/api/user/update/[id]` | **Owner** | Update profile name, bio, and interest topics |
 | `GET` | `/api/user/saved` | **Yes** | Fetch saved post IDs (or `?full=1` for saved posts in newest-first order) |
 | `PATCH` | `/api/user/saved` | **Yes** | Atomically toggle a post ID via `$addToSet` / `$pull` (max 200) |
@@ -348,7 +352,7 @@ sequenceDiagram
 - **Graceful slugs (`lib/slug.ts`):** `slugify()` truncates at word boundaries (`-`) before `70` chars and falls back safely to `${base}/${id}` if a title contains no ASCII slug characters.
 - **Shared constants:** `STARTER_TOPICS` lives in `lib/constants.ts` and is reused across `PostsFeed` and `RightRail`.
 - **`lib/apiError.ts`:** Normalizes API errors into clean JSON messages without leaking stack traces or secrets.
-- **`lib/rateLimit.ts`:** Per-instance IP sliding-window limiter protecting `/api/user/login` and `/api/user/signup` from brute-force requests.
+- **`lib/rateLimit.ts`:** Per-instance IP/user sliding-window limiter (`429 Too Many Requests` + `Retry-After`) protecting **all 13 auth, AI, and write endpoints**: auth (`login` 10/m, `signup` 8/m, `forgot-password` 5/m, `reset-password` 8/m, `verify-email` 10/m, `resend-verification` 3/m), AI (`answer` 6/m, `summarize` 6/m, `assist` 15/m, `translate` 12/m), and writes (`Ask` 5/m, `answer/post` 12/m, `vote` 30/m).
 - **Graceful UI states:** Loading skeletons, error banners, branded light-mode `app/not-found.tsx`, and empty states with clear CTAs across feeds, detail pages, and AI panels.
 
 ---

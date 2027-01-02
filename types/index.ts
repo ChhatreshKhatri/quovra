@@ -3,6 +3,7 @@ import type { PostType } from "@/lib/postTypes";
 export interface UserProfile {
   _id: string;
   name: string;
+  username?: string;
   email?: string;
   about?: string;
   tags: string[];
@@ -37,5 +38,7 @@ export interface QuestionItem {
   isOfficial?: boolean;
   postType?: PostType;
   language?: string;
+  rating?: number;
+  coverImage?: string;
   answer: AnswerItem[];
 }

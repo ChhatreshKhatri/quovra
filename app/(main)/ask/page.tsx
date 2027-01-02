@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useState } from "react";
-import { Sparkles } from "lucide-react";
+import { Sparkles, Star } from "lucide-react";
 import { SmartInput } from "@/components/SmartInput";
 import { SmartTextarea } from "@/components/SmartTextarea";
 import { useAuth } from "@/components/AuthProvider";
@@ -64,6 +64,8 @@ function AskQuestionContent() {
     isValidPostType(queryType) ? queryType : "question"
   );
   const [language, setLanguage] = useState("en");
+  const [rating, setRating] = useState<number>(5);
+  const [coverImage, setCoverImage] = useState("");
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
   const [selectedTopics, setSelectedTopics] = useState<string[]>([]);
@@ -261,6 +263,8 @@ function AskQuestionContent() {
           userPosted: session.result.name,
           postType,
           language,
+          ...(postType === "review" ? { rating } : {}),
+          ...(postType === "blog" && coverImage.trim() ? { coverImage: coverImage.trim() } : {}),
         }),
       });
       const data = await res.json();
@@ -371,6 +375,50 @@ function AskQuestionContent() {
               </select>
             </div>
           </div>
+
+          {/* Type-specific fields: Review rating & Article cover image */}
+          {postType === "review" && (
+            <div className="space-y-1.5">
+              <span className="block text-sm font-bold text-slate-900">Rating</span>
+              <div className="flex items-center gap-1.5">
+                {[1, 2, 3, 4, 5].map((value) => (
+                  <button
+                    key={value}
+                    type="button"
+                    aria-label={`Rate ${value} out of 5 stars`}
+                    onClick={() => setRating(value)}
+                    className={`inline-flex items-center justify-center rounded-lg border p-2 transition cursor-pointer ${
+                      value <= rating
+                        ? "border-amber-200 bg-amber-50 text-amber-500"
+                        : "border-slate-200 bg-white text-slate-300 hover:text-amber-400"
+                    }`}
+                  >
+                    <Star
+                      className={`h-4 w-4 ${value <= rating ? "fill-current" : ""}`}
+                      aria-hidden="true"
+                    />
+                  </button>
+                ))}
+                <span className="ml-1 text-xs font-medium text-slate-500">{rating}/5</span>
+              </div>
+            </div>
+          )}
+
+          {postType === "blog" && (
+            <div className="space-y-1.5">
+              <label htmlFor="cover-image" className="block text-sm font-bold text-slate-900">
+                Cover image URL <span className="font-normal text-slate-500">· Optional</span>
+              </label>
+              <input
+                id="cover-image"
+                type="url"
+                value={coverImage}
+                onChange={(e) => setCoverImage(e.target.value)}
+                placeholder="https://example.com/cover.webp"
+                className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 placeholder:text-slate-400"
+              />
+            </div>
+          )}
 
           {/* Title + similar question suggestions */}
           <div className="space-y-1.5">

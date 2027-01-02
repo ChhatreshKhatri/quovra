@@ -48,6 +48,7 @@ export async function POST(request: Request) {
     user.password = await bcrypt.hash(password, 12);
     user.resetPasswordTokenHash = null;
     user.resetPasswordExpires = null;
+    user.passwordChangedAt = new Date();
     await user.save();
 
     return NextResponse.json({ message: "Password updated! You can now sign in." });

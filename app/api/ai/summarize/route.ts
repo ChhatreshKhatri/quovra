@@ -3,6 +3,7 @@ import mongoose from "mongoose";
 import { NextResponse } from "next/server";
 import { connectDB } from "@/lib/db";
 import { getAuthUserId } from "@/lib/auth";
+import { checkRateLimit } from "@/lib/rateLimit";
 import { Question } from "@/lib/models/Question";
 import { toApiErrorResponse } from "@/lib/apiError";
 
@@ -17,6 +18,14 @@ export async function POST(request: Request) {
     return NextResponse.json(
       { message: "Please sign in to use Quovra AI." },
       { status: 401 }
+    );
+  }
+
+  const limit = checkRateLimit(`ai-summarize:${userId}`, 6, 60_000);
+  if (!limit.allowed) {
+    return NextResponse.json(
+      { message: `Too many AI requests. Please wait ${limit.retryAfterSec}s.` },
+      { status: 429, headers: { "Retry-After": String(limit.retryAfterSec) } }
     );
   }
 
