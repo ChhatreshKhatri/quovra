@@ -14,6 +14,7 @@ export interface IUser {
   resetPasswordTokenHash?: string | null;
   resetPasswordExpires?: Date | null;
   passwordChangedAt?: Date | null;
+  emailChangedAt?: Date | null;
   pendingEmail?: string | null;
   pendingEmailOldOtpHash?: string | null;
   pendingEmailNewOtpHash?: string | null;
@@ -35,6 +36,7 @@ const userSchema = new Schema<IUser>({
   resetPasswordTokenHash: { type: String, default: null },
   resetPasswordExpires: { type: Date, default: null },
   passwordChangedAt: { type: Date, default: null },
+  emailChangedAt: { type: Date, default: null },
   pendingEmail: { type: String, default: null },
   pendingEmailOldOtpHash: { type: String, default: null },
   pendingEmailNewOtpHash: { type: String, default: null },

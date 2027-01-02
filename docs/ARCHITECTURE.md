@@ -216,13 +216,13 @@ erDiagram
 | Method | Route | Auth | Purpose |
 | :--- | :--- | :---: | :--- |
 | `POST` | `/api/user/signup` | Public* | Register account, bcrypt hash, moderation check, issue JWT + cookie |
-| `POST` | `/api/user/login` | Public* | Verify credentials, issue 7-day JWT + `HttpOnly` cookie |
+| `POST` | `/api/user/login` | Public* | Verify email or `@username` credentials, issue 7-day JWT + `HttpOnly` cookie |
 | `POST` | `/api/user/logout` | Public | Clear `HttpOnly` `quovra_token` cookie (`maxAge: 0`) |
 | `GET` | `/api/user/getAllUsers` | Public | Return public user profiles (no password/email) |
 | `GET` | `/api/user/me` | **Yes** | Verifies the signed-in account still exists in MongoDB; clears cookie & returns `401` if deleted |
 | `PATCH` | `/api/user/update/[id]` | **Owner** | Update profile name, unique `@username`, bio, and interest topics |
 | `PATCH` | `/api/user/change-password` | **Yes** | Verifies current password, updates bcrypt hash, invalidates old sessions, refreshes current JWT |
-| `POST/PATCH` | `/api/user/change-email` | **Yes** | Sends 6-digit OTPs to **both** old & new emails, then swaps email on dual verification |
+| `POST/PATCH` | `/api/user/change-email` | **Yes** | Sends 6-digit OTPs to **both** old & new emails, then swaps email (30-day cooldown) |
 | `DELETE` | `/api/user/delete` | **Yes** | Password-confirmed permanent account deletion (rate-limited `3 / min`, clears cookie) |
 | `GET` | `/api/user/saved` | **Yes** | Fetch saved post IDs (or `?full=1` for saved posts in newest-first order) |
 | `PATCH` | `/api/user/saved` | **Yes** | Atomically toggle a post ID via `$addToSet` / `$pull` (max 200) |

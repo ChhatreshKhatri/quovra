@@ -7,6 +7,7 @@ import { checkRateLimit, getClientIp } from "@/lib/rateLimit";
 import { toApiErrorResponse } from "@/lib/apiError";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const USERNAME_RE = /^[a-z0-9_]{3,24}$/;
 
 export async function POST(request: Request) {
   try {
@@ -20,26 +21,52 @@ export async function POST(request: Request) {
     }
 
     const body = await request.json();
-    const email = String(body?.email ?? "").trim().toLowerCase();
+    const rawIdentifier = String(body?.identifier ?? body?.email ?? "").trim().toLowerCase();
     const password = String(body?.password ?? "");
 
-    if (!email || !password) {
-      return NextResponse.json({ message: "Email and password are required." }, { status: 400 });
+    if (!rawIdentifier || !password) {
+      return NextResponse.json(
+        { message: "Email or username and password are required." },
+        { status: 400 }
+      );
     }
-    if (!EMAIL_RE.test(email)) {
-      return NextResponse.json({ message: "Please enter a valid email address." }, { status: 400 });
+
+    const isEmail = rawIdentifier.includes("@") && !rawIdentifier.startsWith("@");
+    const normalizedUsername = rawIdentifier.startsWith("@")
+      ? rawIdentifier.slice(1)
+      : rawIdentifier;
+
+    if (isEmail && !EMAIL_RE.test(rawIdentifier)) {
+      return NextResponse.json(
+        { message: "Please enter a valid email address or username." },
+        { status: 400 }
+      );
+    }
+    if (!isEmail && !USERNAME_RE.test(normalizedUsername)) {
+      return NextResponse.json(
+        { message: "Please enter a valid email address or username." },
+        { status: 400 }
+      );
     }
 
     await connectDB();
-    const existingUser = await User.findOne({ email });
+    const existingUser = await User.findOne(
+      isEmail ? { email: rawIdentifier } : { username: normalizedUsername }
+    );
     // Generic error message to avoid account enumeration
     if (!existingUser) {
-      return NextResponse.json({ message: "Invalid email or password." }, { status: 401 });
+      return NextResponse.json(
+        { message: "Invalid email, username, or password." },
+        { status: 401 }
+      );
     }
 
     const isPasswordCorrect = await bcrypt.compare(password, existingUser.password);
     if (!isPasswordCorrect) {
-      return NextResponse.json({ message: "Invalid email or password." }, { status: 401 });
+      return NextResponse.json(
+        { message: "Invalid email, username, or password." },
+        { status: 401 }
+      );
     }
 
     if (existingUser.emailVerified === false) {

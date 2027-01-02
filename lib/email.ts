@@ -85,7 +85,7 @@ export async function sendEmail({
   subject: string;
   html: string;
   text: string;
-}): Promise<{ sent: boolean; skipped?: boolean; error?: string }> {
+}): Promise<{ sent: boolean; skipped?: boolean; quotaExceeded?: boolean; error?: string }> {
   const fromAddress = process.env.EMAIL_FROM_ADDRESS || DEFAULT_FROM_ADDRESS;
   const fromName = process.env.EMAIL_FROM_NAME || DEFAULT_FROM_NAME;
 
@@ -111,7 +111,15 @@ export async function sendEmail({
       if (!res.ok) {
         const errText = await res.text().catch(() => "");
         console.error("Resend error:", res.status, errText);
-        return { sent: false, error: `Email provider returned ${res.status}` };
+        const quotaExceeded =
+          res.status === 429 || /quota|limit_exceeded|rate_limit/i.test(errText);
+        return {
+          sent: false,
+          quotaExceeded,
+          error: quotaExceeded
+            ? "Email sending limit temporarily reached."
+            : `Email provider returned ${res.status}`,
+        };
       }
       return { sent: true };
     } catch (err) {
@@ -154,7 +162,15 @@ export async function sendEmail({
     if (!res.ok) {
       const errText = await res.text().catch(() => "");
       console.error("Cloudflare Email Sending error:", res.status, errText);
-      return { sent: false, error: `Email provider returned ${res.status}` };
+      const quotaExceeded =
+        res.status === 429 || /quota|limit_exceeded|rate_limit/i.test(errText);
+      return {
+        sent: false,
+        quotaExceeded,
+        error: quotaExceeded
+          ? "Email sending limit temporarily reached."
+          : `Email provider returned ${res.status}`,
+      };
     }
     return { sent: true };
   } catch (err) {

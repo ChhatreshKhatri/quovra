@@ -1,139 +1,193 @@
+<h1 align="center">
+  <img src="./app/icon.svg" alt="Quovra logo" width="38" height="38" align="absmiddle" />
+  &nbsp;Quovra
+</h1>
+
 <p align="center">
-  <img src="./app/icon.svg" alt="Quovra logo" width="64" height="64" />
+  <strong>Discover. Discuss. Connect.</strong><br />
+  A community for questions, ideas, guides, reviews, and creative writing — enhanced with AI.
 </p>
 
-<h1 align="center">Quovra</h1>
-
 <p align="center">
-  <strong>Discover. Discuss. Connect.</strong> — <em>Where human curiosity meets AI intelligence.</em>
-</p>
-
-<p align="center">
-  <a href="https://quovra.chhatreshkhatri.com"><strong>Live Demo ↗</strong></a> ·
-  <a href="#preview">Preview</a> ·
+  <a href="https://quovra.chhatreshkhatri.com"><strong>Live demo</strong></a> ·
   <a href="#features">Features</a> ·
-  <a href="#tech-stack">Tech Stack</a> ·
-  <a href="./docs/ARCHITECTURE.md">Architecture Guide</a> ·
-  <a href="#local-setup">Local Setup</a>
+  <a href="#screenshots">Screenshots</a> ·
+  <a href="#run-locally">Run locally</a> ·
+  <a href="./docs/ARCHITECTURE.md">Architecture</a>
 </p>
-
----
-
-Quovra is a modern, full-stack **AI-enhanced community and content-sharing platform** built with **Next.js 16 (App Router)**, **React 19**, **TypeScript**, **Tailwind CSS v4**, **MongoDB (Mongoose)**, and **Google Gemini (`@google/genai`)**.
-
-It brings together the best parts of community Q&A, long-form publishing, discussions, guides, reviews, and creative writing — with contextual Gemini AI assistance that helps creators and readers without replacing human voices.
-
-> **Q**uestions · **U**nderstanding · **O**pinions · **V**oices · **R**easoning · **A**I
-
-## Preview
 
 <p align="center">
-  <img src="./docs/screenshots/home.webp" alt="Quovra home feed showing the grouped sidebar, + Create menu, welcome banner, Start here guides, and community feed" width="100%" />
+  <img src="https://img.shields.io/badge/Next.js-16-000000?logo=nextdotjs&logoColor=white" alt="Next.js 16" />
+  <img src="https://img.shields.io/badge/React-19-149ECA?logo=react&logoColor=white" alt="React 19" />
+  <img src="https://img.shields.io/badge/TypeScript-5-3178C6?logo=typescript&logoColor=white" alt="TypeScript 5" />
+  <img src="https://img.shields.io/badge/Tailwind_CSS-4-06B6D4?logo=tailwindcss&logoColor=white" alt="Tailwind CSS 4" />
+  <img src="https://img.shields.io/badge/MongoDB-Mongoose-47A248?logo=mongodb&logoColor=white" alt="MongoDB with Mongoose" />
+  <img src="https://img.shields.io/badge/AI-Google_Gemini-4285F4?logo=google&logoColor=white" alt="Google Gemini AI" />
 </p>
 
-| Explore Topics | Post Detail, Translate & Quovra AI |
-| --- | --- |
-| ![Explore topics directory](./docs/screenshots/topics.webp) | ![Post detail with translation bar, Vote/Save/Share actions, and Quovra AI](./docs/screenshots/post.webp) |
+![Quovra homepage and community feed](docs/screenshots/home.webp)
 
 ## Features
 
-### Multi-Type Publishing
-- Unified content model supporting **Questions**, **Discussions**, **Articles**, **Guides**, **Reviews**, and **Creative Writing**
-- Dedicated browse pages: `/questions`, `/discussions`, `/articles`, `/guides`, `/reviews`, and `/creative`
-- Global **`+ Create`** menu opening the composer with the chosen type pre-selected (`/ask?type=...`)
-- Reading time estimates on non-question posts, preserved line breaks for creative writing, and draft autosaving
+- **Ask, discuss, and publish** — six content formats in one feed: Questions, Discussions, Articles, Guides, Reviews, and Creative Writing.
+- **AI-assisted insights** — streamed Gemini answers, discussion summaries, inline writing polish, topic suggestions, and on-demand translation — always labeled and separated from human replies.
+- **Topic-based discovery** — follow `#topics`, browse `/explore` and `/topics`, search instantly with `Ctrl/⌘ + K`, and sync saved posts across devices.
+- **Account & security** — sign in with email or unique `@username`, 6-digit OTP email verification, dual-OTP email changes (30-day cooldown), password reset/update, rate limiting, and two-layer content moderation.
 
-### Contextual Gemini AI (`gemini-3.5-flash-lite`)
-- **Streaming AI Answers** — Real-time token streaming (`ReadableStream`) grounded in post context, kept visually separate from human replies
-- **Discussion Summaries** — Structured streaming summaries highlighting key takeaways, perspectives, disagreements, and helpful replies
-- **Full-Context Writing Polish** — Inline **`Voice` + `Polish with AI`** toolbar on titles, post details, replies, and profile bios (sends title, details, and topics as context; always review-first before applying)
-- **On-Demand Translation** — Translate posts between English, Hindi, Spanish, French, German, Portuguese, Japanese, and Arabic while preserving Markdown, code blocks, and poetic line breaks (toggle `Original` ↔ `Translated`)
-- **Topic Suggestions** — Recommends existing Quovra topics instead of inventing fragmented tags
+## Screenshots
 
-### Discovery & Navigation
-- Keyboard-first **Quick Search** (`Ctrl`/`⌘` + `K`) with relevance ranking and `#topic` filtering; pressing `Enter` opens full results at `/search?q=...`
-- Curated **Topics** directory (`/topics`) with descriptions, contributor counts, sorting (`Popular` / `A–Z`), and dedicated landing pages (`/topics/[slug]`)
-- **Saved** posts (`/saved`) synced across the Sidebar, profile dropdown, and owner-only profile tab
-- Modern responsive UX (down to `320px`) with a persistent **`app/(main)/layout.tsx`** shell (zero layout shift across routes), a **floating bottom navigation bar** on mobile, independent scrollbar-free Sidebars/Right Rail, and **infinite scroll** lazy loading (`useInfiniteScroll` + `FeedFooter`)
-- Visibility-aware **live background refresh** so new posts, replies, and votes appear automatically across tabs and devices
+<table width="100%">
+  <thead>
+    <tr>
+      <th width="50%" align="left">Create a post</th>
+      <th width="50%" align="left">Quick search (<code>Ctrl/⌘ + K</code>)</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td width="50%">
+        <img src="./docs/screenshots/create.webp" alt="Quovra post composer with Type selector, Voice & Polish with AI, Similar discussions, and Markdown toolbar" width="100%" />
+      </td>
+      <td width="50%">
+        <img src="./docs/screenshots/search.webp" alt="Quovra quick search command palette" width="100%" />
+      </td>
+    </tr>
+  </tbody>
+</table>
 
-### Security, Moderation & Reliability
-- **Two-Layer Profanity & Vulgarity Moderation** — Fast local filter + contextual Gemini check on display names, emails, bios, topics, posts, and replies
-- **Auth Hardening & Login-Gated AI** — bcrypt password hashing, JWT tokens with `HttpOnly` / `SameSite=Lax` / `Secure` cookies, cross-tab `BroadcastChannel` sign-in/sign-out, server-side `POST /api/user/logout`, IP rate limiting, generic login errors, and auth enforcement on all AI endpoints
-- **Graceful API Failure Handling** — Centralized error mapping (`lib/apiError.ts`) with safe HTTP status codes and mid-stream recovery hints
+### Community replies and Quovra AI
 
-### SEO & Polish
-- **Per-Type Canonical URLs** — `/questions/[id]/[slug]`, `/discussions/[id]/[slug]`, `/articles/[id]/[slug]`, `/guides/[id]/[slug]`, `/reviews/[id]/[slug]`, and `/creative/[id]/[slug]` with per-post SSR `generateMetadata`
-- **Topic-Specific Sitemap Index** — `/sitemap.xml` lists `/sitemaps/pages.xml`, `/sitemaps/topics.xml`, and one `/sitemaps/topics/[slug].xml` per topic
-- Dynamic Open Graph image (`app/opengraph-image.tsx`), `robots.ts`, `manifest.ts`, self-referencing canonical URLs, `noindex` on private/utility pages, and JSON-LD `WebSite` schema
-- `lucide-react` icons throughout and `<BrandLogo />` (`next/image`) — zero inline `<svg>` elements in UI code
-- Zero-dependency Markdown renderer (`components/MarkdownText.tsx`) for headings, bold text, lists, code blocks, and safe links
+<p align="center">
+  <img src="./docs/screenshots/post.webp" alt="Post detail with translation bar, Vote/Save/Share actions, and Quovra AI" width="100%" />
+</p>
 
-## Tech Stack
+<table width="100%">
+  <thead>
+    <tr>
+      <th width="50%" align="left">Explore topics</th>
+      <th width="50%" align="left">Dynamic type feeds</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td width="50%">
+        <img src="./docs/screenshots/topics.webp" alt="Quovra topics directory" width="100%" />
+      </td>
+      <td width="50%">
+        <img src="./docs/screenshots/articles.webp" alt="Quovra Articles feed with dynamic type-specific right rail" width="100%" />
+      </td>
+    </tr>
+  </tbody>
+</table>
+
+<table width="100%">
+  <thead>
+    <tr>
+      <th width="50%" align="left">Profile &amp; account settings</th>
+      <th width="50%" align="left">Authentication</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td width="50%">
+        <img src="./docs/screenshots/profile.webp" alt="Quovra logged-in profile settings with 2-column layout, dual-OTP email change, password update, and delete account" width="100%" />
+      </td>
+      <td width="50%">
+        <img src="./docs/screenshots/auth.webp" alt="Quovra sign in page supporting email or username" width="100%" />
+      </td>
+    </tr>
+  </tbody>
+</table>
+
+## Tech stack
 
 | Layer | Technology |
 | --- | --- |
-| **Framework** | Next.js 16 (App Router, Turbopack), React 19, TypeScript |
-| **Styling & Icons** | Tailwind CSS v4, `lucide-react` |
-| **Database** | MongoDB with Mongoose 8 |
-| **AI** | Google Gemini API (`@google/genai`, `gemini-3.5-flash-lite`) |
-| **Auth** | JWT (`jsonwebtoken`), `bcryptjs`, `HttpOnly` cookies |
-| **Hosting** | Vercel (App) + Cloudflare (DNS) |
+| Frontend | Next.js 16 (App Router, Turbopack), React 19, TypeScript 5, Tailwind CSS 4, `lucide-react` |
+| Backend | Next.js Route Handlers (Node.js runtime) |
+| Database | MongoDB Atlas with Mongoose 8 |
+| Auth & Email | JWT (`HttpOnly` cookies), `bcryptjs`, Resend (primary) + Cloudflare Email Sending (fallback) |
+| AI | Google Gemini (`@google/genai`, `gemini-3.5-flash-lite`) |
+| Hosting | Vercel + Cloudflare DNS |
 
-## Key Routes
+## Architecture
 
-| Route | Purpose |
-| --- | --- |
-| `/` | Unified community feed with `Start here` guides & trending topics |
-| `/search` | Full search & explore page with type tabs, sorting, and URL filters |
-| `/questions`, `/discussions`, `/articles`, `/guides`, `/reviews`, `/creative` | Dedicated browse pages for each content type |
-| `/topics`, `/topics/[slug]` | Curated topic directory and topic-specific feeds |
-| `/ask?type=...` | Unified composer with `Type`, `Language`, `Voice`, and AI polish |
-| `/questions/[id]/[slug]` *(and matching paths for each type)* | Post detail, voting, Save, Share, Translate, AI answer, summary & replies |
-| `/saved` | Saved posts bookmarked in the browser |
-| `/users/[id]` | Member profile (`Posts`, `Replies`, owner-only `Saved`) with inline section editing |
-| `/auth` | Focused Sign In & Registration experience |
-| `/how-it-works`, `/terms`, `/privacy` | Guide and legal pages |
-
-## Local Setup
-
-1. **Install dependencies:**
-   ```bash
-   npm install
-   ```
-
-2. **Configure environment variables:**
-   Copy `.env.example` to `.env`:
-   ```env
-   DATABASE_URL=mongodb+srv://<username>:<password>@<cluster-url>/quovra?retryWrites=true&w=majority
-   DATABASE_NAME=quovra
-   JWT_SECRET=<generate-a-long-random-secret>
-   GEMINI_API_KEY=<your-google-ai-studio-api-key>
-   GEMINI_MODEL=gemini-3.5-flash-lite
-   NEXT_PUBLIC_SITE_URL=https://quovra.chhatreshkhatri.com
-   ```
-
-3. **Run the development server:**
-   ```bash
-   npm run dev
-   ```
-
-## Scripts
-
-```bash
-npm run dev        # Start dev server (Turbopack)
-npm run typecheck  # TypeScript check
-npm run lint       # ESLint check
-npm run build      # Production build
+```mermaid
+flowchart LR
+  UI["React + Tailwind UI"] --> APP["Next.js App Router"]
+  APP --> API["Route handlers"]
+  API --> DB[("MongoDB Atlas")]
+  API --> AI["Google Gemini API"]
+  API --> MAIL["Resend / Cloudflare Email"]
 ```
 
-## Documentation
+- **Unified content model:** All six post formats share the `posts` MongoDB collection, distinguished by `postType`.
+- **Persistent shell:** Shared `app/(main)/layout.tsx` keeps navigation steady with zero layout shift across routes.
+- **Protected writes & AI:** Authenticated endpoints enforce ownership checks, input limits, rate limiting, and moderation.
+- **SEO & discovery:** Canonical per-type URLs, SSR metadata, Open Graph images, and topic-specific sitemap index.
 
-- [`docs/ARCHITECTURE.md`](./docs/ARCHITECTURE.md) — Complete engineering guide covering the database schema, all 16 API routes, auth & cross-tab sync, Gemini AI pipeline, SEO/sitemaps, and scale readiness.
+For full API routes, database schemas, auth/session hardening, and engineering decisions, see [`docs/ARCHITECTURE.md`](./docs/ARCHITECTURE.md).
 
-## Screenshot Layout
+## Run locally
 
-Screenshots are stored directly in [`docs/screenshots/`](./docs/screenshots/) as compressed WebP files to keep the repository lightweight. Add new captures (for example `create.webp`, `post.webp`, or `topics.webp`) there and reference them with relative paths.
+### 1. Clone and install
+
+```bash
+git clone https://github.com/ChhatreshKhatri/quovra.git
+cd quovra
+npm ci
+```
+
+### 2. Configure environment
+
+Copy `.env.example` to `.env` (never commit `.env`):
+
+```dotenv
+DATABASE_URL=your_mongodb_connection_string
+DATABASE_NAME=quovra
+JWT_SECRET=your_long_random_secret
+GEMINI_API_KEY=your_gemini_api_key
+GEMINI_MODEL=gemini-3.5-flash-lite
+NEXT_PUBLIC_SITE_URL=http://localhost:3000
+# Optional email OTP providers (Resend primary, Cloudflare fallback)
+RESEND_API_KEY=
+CLOUDFLARE_ACCOUNT_ID=
+CLOUDFLARE_EMAIL_API_TOKEN=
+```
+
+### 3. Start the dev server
+
+```bash
+npm run dev
+```
+
+Open [http://localhost:3000](http://localhost:3000).
+
+### 4. Verify
+
+```bash
+npm run typecheck
+npm run lint
+npm run build
+```
+
+## Project structure
+
+```text
+app/
+  (main)/         # Home, feeds, /explore, /search, /topics, /saved, /ask, /users/[id]
+  api/            # Auth, posts, replies, saved posts, email OTP, and Gemini AI routes
+  auth/           # Sign in, sign up, email verification, and password reset
+components/       # Shared UI, composer, quick search, skeletons, AI panels
+lib/              # DB connection, auth, models, rate limiting, moderation, email
+docs/
+  ARCHITECTURE.md # Detailed engineering guide
+  screenshots/    # Optimized WebP screenshots
+```
+
+## Security & privacy
+
+Never commit `.env`, API keys, JWT secrets, or user data. Review AI-generated output before relying on it. This README is a project overview, not a formal security audit.
 
 ---
 

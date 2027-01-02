@@ -36,7 +36,17 @@ export async function POST(request: Request) {
           resetPasswordExpires: new Date(Date.now() + 60 * 60 * 1000), // 1 hour
         },
       });
-      await sendPasswordResetEmail(user.email, user.name, raw);
+      const emailResult = await sendPasswordResetEmail(user.email, user.name, raw);
+      if (!emailResult.sent && !emailResult.skipped) {
+        return NextResponse.json(
+          {
+            message: emailResult.quotaExceeded
+              ? "Our email sending limit has been reached temporarily, so reset links can't be sent right now. Please try again later."
+              : "Could not deliver the password reset email right now. Please try again later.",
+          },
+          { status: emailResult.quotaExceeded ? 429 : 502 }
+        );
+      }
     }
 
     // Always return generic success to prevent email enumeration

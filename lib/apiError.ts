@@ -33,7 +33,7 @@ export function toApiErrorResponse(
     msg.includes("quota")
   ) {
     return NextResponse.json(
-      { message: "AI service is receiving too many requests. Please wait a moment and try again." },
+      { message: "The service is receiving too many requests right now. Please wait a moment and try again." },
       { status: 429 }
     );
   }
@@ -45,7 +45,7 @@ export function toApiErrorResponse(
     msg.includes("permission_denied")
   ) {
     return NextResponse.json(
-      { message: "AI service is currently misconfigured. Please contact the administrator." },
+      { message: "This feature is currently unavailable due to a configuration issue. Please contact the administrator." },
       { status: 503 }
     );
   }

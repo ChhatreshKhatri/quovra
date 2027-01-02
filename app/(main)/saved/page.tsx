@@ -4,12 +4,14 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { Bookmark, Trash2 } from "lucide-react";
 import { PostCard } from "@/components/PostCard";
+import { FeedSkeleton } from "@/components/Skeletons";
 import { FeedFooter } from "@/components/FeedFooter";
 import { useAuth } from "@/components/AuthProvider";
 import { useToast } from "@/components/ToastProvider";
 import { clearSaved, subscribeSaved, toggleSaved } from "@/lib/saved";
 import { LABELS, ROUTES } from "@/lib/constants";
 import { useInfiniteScroll } from "@/lib/useInfiniteScroll";
+import { getCached, setCached } from "@/lib/clientCache";
 import type { QuestionItem } from "@/types";
 
 export default function SavedPage() {
@@ -18,8 +20,13 @@ export default function SavedPage() {
   const userId = session?.result._id ?? null;
   const token = session?.token ?? null;
 
-  const [savedQuestions, setSavedQuestions] = useState<QuestionItem[]>([]);
-  const [loading, setLoading] = useState(true);
+  const cacheKey = userId ? `saved:${userId}` : null;
+  const [savedQuestions, setSavedQuestions] = useState<QuestionItem[]>(
+    () => (cacheKey ? getCached<QuestionItem[]>(cacheKey) : undefined) ?? []
+  );
+  const [loading, setLoading] = useState(
+    () => (cacheKey ? getCached<QuestionItem[]>(cacheKey) === undefined : true)
+  );
 
   useEffect(() => {
     if (!userId || !token) {
@@ -36,6 +43,7 @@ export default function SavedPage() {
         .then((res) => (res.ok ? res.json() : null))
         .then((data) => {
           if (!cancelled && Array.isArray(data?.posts)) {
+            setCached(`saved:${userId}`, data.posts);
             setSavedQuestions(data.posts);
           }
         })
@@ -100,7 +108,7 @@ export default function SavedPage() {
         </div>
 
         {!ready ? (
-          <div className="h-32 animate-pulse rounded-2xl border border-slate-200/70 bg-white" />
+          <FeedSkeleton count={2} />
         ) : !userId ? (
           <div className="flex flex-col items-center justify-center rounded-3xl border border-dashed border-slate-300/80 bg-white/70 px-6 py-14 text-center space-y-3">
             <span className="inline-flex h-12 w-12 items-center justify-center rounded-2xl bg-indigo-50 text-indigo-600">
@@ -120,14 +128,7 @@ export default function SavedPage() {
             </Link>
           </div>
         ) : loading ? (
-          <div className="space-y-3">
-            {[1, 2].map((i) => (
-              <div
-                key={i}
-                className="h-32 animate-pulse rounded-2xl border border-slate-200/70 bg-white"
-              />
-            ))}
-          </div>
+          <FeedSkeleton count={2} />
         ) : savedQuestions.length === 0 ? (
           <div className="flex flex-col items-center justify-center rounded-3xl border border-dashed border-slate-300/80 bg-white/70 px-6 py-14 text-center space-y-3">
             <span className="inline-flex h-12 w-12 items-center justify-center rounded-2xl bg-indigo-50 text-indigo-600">

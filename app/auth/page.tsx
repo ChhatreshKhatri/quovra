@@ -176,13 +176,26 @@ function AuthPageContent() {
 
     const trimmedEmail = email.trim().toLowerCase();
     const trimmedName = name.trim();
+    const looksLikeEmail = trimmedEmail.includes("@") && !trimmedEmail.startsWith("@");
+    const candidateUsername = trimmedEmail.startsWith("@")
+      ? trimmedEmail.slice(1)
+      : trimmedEmail;
 
     if (isSignup && trimmedName.length < 2) {
       setError("Display name must be at least 2 characters.");
       return;
     }
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
-      setError("Please enter a valid email address.");
+    if (isSignup) {
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+        setError("Please enter a valid email address.");
+        return;
+      }
+    } else if (
+      looksLikeEmail
+        ? !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)
+        : !/^[a-z0-9_]{3,24}$/.test(candidateUsername)
+    ) {
+      setError("Please enter a valid email address or username.");
       return;
     }
     if (isSignup && password.length < 8) {
@@ -200,7 +213,7 @@ function AuthPageContent() {
             password,
             ...(username.trim() ? { username: username.trim().toLowerCase() } : {}),
           }
-        : { email: trimmedEmail, password };
+        : { identifier: trimmedEmail, password };
 
       const res = await fetch(endpoint, {
         method: "POST",
@@ -295,6 +308,9 @@ function AuthPageContent() {
                 <p className="mt-1.5 text-sm leading-relaxed text-slate-600">
                   Enter the 6-digit code we sent to{" "}
                   <span className="font-semibold text-slate-900">{email}</span>.
+                  <span className="block mt-1 text-xs text-slate-400">
+                    Code expires in 15 minutes.
+                  </span>
                 </p>
               </div>
 
@@ -483,14 +499,16 @@ function AuthPageContent() {
                   htmlFor="email"
                   className="mb-1.5 block text-sm font-semibold text-slate-800"
                 >
-                  Email
+                  {isSignup ? "Email" : "Email or username"}
                 </label>
                 <input
                   id="email"
-                  type="email"
+                  type={isSignup ? "email" : "text"}
                   required
-                  autoComplete="email"
-                  placeholder="e.g. alex@quovra.com"
+                  autoComplete={isSignup ? "email" : "username"}
+                  placeholder={
+                    isSignup ? "e.g. alex@quovra.com" : "e.g. alex@quovra.com or alex_dev"
+                  }
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   className="w-full rounded-xl border border-slate-200 bg-slate-50/80 px-4 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 outline-none focus:border-indigo-500 focus:bg-white focus:ring-2 focus:ring-indigo-100 transition"
@@ -616,8 +634,11 @@ export default function AuthPage() {
   return (
     <Suspense
       fallback={
-        <div className="flex min-h-screen items-center justify-center text-sm text-slate-500">
-          Loading...
+        <div className="flex min-h-screen items-center justify-center px-4">
+          <div className="w-full max-w-[380px] rounded-3xl border border-slate-200/80 bg-white/95 p-8 shadow-sm text-center space-y-3">
+            <div className="mx-auto h-6 w-6 animate-spin rounded-full border-2 border-indigo-200 border-t-indigo-600" />
+            <p className="text-xs text-slate-500">Loading...</p>
+          </div>
         </div>
       }
     >

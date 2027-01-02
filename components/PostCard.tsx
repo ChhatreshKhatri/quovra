@@ -24,68 +24,70 @@ export function PostCard({ post: question }: { post: QuestionItem }) {
       />
 
       <div className="relative z-10 pointer-events-none space-y-2.5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
+        <div className="flex items-center justify-between gap-1.5 sm:gap-2">
+          <div className="flex min-w-0 items-center gap-1 sm:gap-2 text-[11px] sm:text-xs text-slate-500">
             {question.isOfficial ? (
-              <BrandLogo size={20} alt="Quovra Team" className="rounded-md" />
+              <BrandLogo size={20} alt="Quovra Team" className="shrink-0 rounded-md" />
             ) : (
-              <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-qovra text-[10px] font-bold text-white">
+              <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-qovra text-[10px] font-bold text-white">
                 {question.userPosted.charAt(0).toUpperCase()}
               </span>
             )}
             {question.userId ? (
               <Link
                 href={`/users/${question.userId}`}
-                className="pointer-events-auto font-medium text-slate-800 hover:text-indigo-600 transition"
+                className="pointer-events-auto truncate font-medium text-slate-800 hover:text-indigo-600 transition"
               >
                 {question.userPosted}
               </Link>
             ) : (
-              <span className="font-medium text-slate-800">{question.userPosted}</span>
+              <span className="truncate font-medium text-slate-800">{question.userPosted}</span>
             )}
             {question.isOfficial && (
-              <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-[10px] font-semibold text-indigo-700 ring-1 ring-inset ring-indigo-200/70">
+              <span className="shrink-0 rounded-full bg-indigo-50 px-1.5 sm:px-2 py-0.5 text-[10px] font-semibold text-indigo-700 ring-1 ring-inset ring-indigo-200/70">
                 Official
               </span>
             )}
             <span className="text-slate-300">·</span>
-            <span>{formatTimeAgo(question.askedOn)}</span>
+            <span className="shrink-0">{formatTimeAgo(question.askedOn)}</span>
             {!isQuestion && (
-              <>
+              <span className="hidden sm:inline-flex items-center gap-2 shrink-0">
                 <span className="text-slate-300">·</span>
                 <span>{estimateReadTime(question.questionBody)}</span>
-              </>
+              </span>
             )}
           </div>
 
-          {isGuide ? (
-            <span className="inline-flex items-center rounded-full bg-indigo-50 px-2.5 py-0.5 text-[11px] font-semibold text-indigo-700 ring-1 ring-inset ring-indigo-200/70">
-              Guide
-            </span>
-          ) : !isQuestion ? (
-            <div className="flex items-center gap-1.5">
-              {postTypeMeta.value === "review" && question.rating && (
-                <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-700 ring-1 ring-inset ring-amber-200/70">
-                  <Star className="h-3 w-3 fill-current" aria-hidden="true" />
-                  <span>{question.rating}/5</span>
-                </span>
-              )}
-              <span
-                className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${postTypeMeta.badgeClass}`}
-              >
-                {postTypeMeta.label}
+          <div className="shrink-0">
+            {isGuide ? (
+              <span className="inline-flex items-center rounded-full bg-indigo-50 px-2.5 py-0.5 text-[11px] font-semibold text-indigo-700 ring-1 ring-inset ring-indigo-200/70">
+                Guide
               </span>
-            </div>
-          ) : answers > 0 ? (
-            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700 ring-1 ring-inset ring-emerald-200/70">
-              <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-              Answered
-            </span>
-          ) : (
-            <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-medium text-slate-500">
-              Needs an answer
-            </span>
-          )}
+            ) : !isQuestion ? (
+              <div className="flex items-center gap-1.5">
+                {postTypeMeta.value === "review" && question.rating && (
+                  <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-700 ring-1 ring-inset ring-amber-200/70">
+                    <Star className="h-3 w-3 fill-current" aria-hidden="true" />
+                    <span>{question.rating}/5</span>
+                  </span>
+                )}
+                <span
+                  className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${postTypeMeta.badgeClass}`}
+                >
+                  {postTypeMeta.label}
+                </span>
+              </div>
+            ) : answers > 0 ? (
+              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700 ring-1 ring-inset ring-emerald-200/70">
+                <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                Answered
+              </span>
+            ) : (
+              <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-medium text-slate-500">
+                Unanswered
+              </span>
+            )}
+          </div>
         </div>
 
         <h3 className="text-[15.5px] sm:text-[17px] font-bold tracking-tight text-slate-900 group-hover:text-indigo-600 transition leading-snug">
@@ -97,19 +99,19 @@ export function PostCard({ post: question }: { post: QuestionItem }) {
         </p>
 
         <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-3 pt-2 border-t border-slate-100">
-          <div className="flex flex-wrap gap-1.5">
+          <div className="flex min-w-0 items-center gap-1.5 overflow-x-auto no-scrollbar">
             {question.questionTags.map((tag) => (
               <Link
                 key={tag}
-                href={`/questions?tag=${encodeURIComponent(tag)}`}
-                className="pointer-events-auto rounded-full bg-slate-100/90 px-2.5 py-0.5 text-xs font-medium text-slate-600 hover:bg-qovra hover:text-white transition"
+                href={`/topics/${encodeURIComponent(tag)}`}
+                className="pointer-events-auto shrink-0 rounded-full bg-slate-100/90 px-2 sm:px-2.5 py-0.5 text-[11px] sm:text-xs font-medium text-slate-600 hover:bg-qovra hover:text-white transition"
               >
                 #{tag}
               </Link>
             ))}
           </div>
 
-          <div className="flex items-center gap-2 text-xs font-medium">
+          <div className="flex shrink-0 items-center gap-2 text-[11px] sm:text-xs font-medium">
             {score !== 0 && (
               <span className="rounded-full bg-slate-50 px-2.5 py-0.5 text-slate-600 ring-1 ring-inset ring-slate-200/80">
                 {formatCompact(score)} {Math.abs(score) === 1 ? "vote" : "votes"}
@@ -127,7 +129,7 @@ export function PostCard({ post: question }: { post: QuestionItem }) {
                     : "comments"}
               </span>
             ) : !isGuide ? (
-              <span className="font-semibold text-indigo-600 group-hover:translate-x-0.5 transition">
+              <span className="whitespace-nowrap font-semibold text-indigo-600 group-hover:translate-x-0.5 transition">
                 {postTypeMeta.ctaLabel}
               </span>
             ) : null}

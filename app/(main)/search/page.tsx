@@ -4,11 +4,13 @@ import Link from "next/link";
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { PostCard } from "@/components/PostCard";
+import { FeedSkeleton } from "@/components/Skeletons";
 import { FeedFooter } from "@/components/FeedFooter";
 import { POST_TYPES, isValidPostType, type PostType } from "@/lib/postTypes";
 import { getTopicMeta } from "@/lib/topics";
 import { formatCompact } from "@/lib/format";
 import { useInfiniteScroll } from "@/lib/useInfiniteScroll";
+import { getCached, setCached } from "@/lib/clientCache";
 import type { QuestionItem } from "@/types";
 
 function rankPost(item: QuestionItem, q: string): number {
@@ -45,13 +47,21 @@ function SearchResultsContent() {
   const [input, setInput] = useState(initialQuery);
   const [sort, setSort] = useState<"relevance" | "latest">("relevance");
   const [unansweredOnly, setUnansweredOnly] = useState(false);
-  const [questions, setQuestions] = useState<QuestionItem[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [questions, setQuestions] = useState<QuestionItem[]>(
+    () => getCached<QuestionItem[]>("questions:list") ?? []
+  );
+  const [loading, setLoading] = useState(
+    () => getCached<QuestionItem[]>("questions:list") === undefined
+  );
 
   useEffect(() => {
     fetch("/api/questions/get", { cache: "no-store" })
       .then((res) => res.json())
-      .then((data) => setQuestions(Array.isArray(data) ? data : []))
+      .then((data) => {
+        const list = Array.isArray(data) ? data : [];
+        setCached("questions:list", list);
+        setQuestions(list);
+      })
       .finally(() => setLoading(false));
   }, []);
 
@@ -144,7 +154,7 @@ function SearchResultsContent() {
           </p>
         )}
 
-        <form onSubmit={handleSubmit} className="flex gap-2 max-w-xl pt-1">
+        <form onSubmit={handleSubmit} className="flex gap-2 pt-1">
           <input
             type="search"
             value={input}
@@ -225,11 +235,7 @@ function SearchResultsContent() {
       </div>
 
       {loading ? (
-        <div className="space-y-3">
-          {[1, 2].map((n) => (
-            <div key={n} className="h-28 animate-pulse rounded-2xl border border-slate-200 bg-white" />
-          ))}
-        </div>
+        <FeedSkeleton count={3} />
       ) : initialTab === "topics" ? (
         matchedTopics.length === 0 ? (
           <p className="text-sm text-slate-500">No matching topics found.</p>
@@ -304,7 +310,7 @@ export default function SearchPage() {
           <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900">
             Search
           </h1>
-          <div className="h-28 animate-pulse rounded-2xl border border-slate-200 bg-white" />
+          <FeedSkeleton count={3} />
         </div>
       }
     >

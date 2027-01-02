@@ -35,6 +35,7 @@ Upgrade reminders emitted by this project's installed Next.js CLI during `next d
 - **Theme:** Indigo-to-cyan gradient (`#4F46E5 → #0891B2`) via `.bg-qovra` / `.text-qovra` in `app/globals.css` and standalone logo at `app/icon.svg`
 - **SEO:** `app/layout.tsx` (metadata + JSON-LD), `app/opengraph-image.tsx`, `app/robots.ts`, `app/sitemap.xml/route.ts` + `app/sitemaps/` (topic-specific sitemap index), `app/manifest.ts`
 - **Checks:** run `npm run typecheck && npm run lint && npm run build` before committing
+- **UI Change Review (Required):** after any UI or layout change, verify it visually in the live localhost UI (`http://localhost:3000`) on **both desktop (`1440×900`) and mobile (`375×812` + `320px` horizontal overflow check)** — checking alignment, spacing, wrapping, contrast, zero flash on reload, and console/hydration cleanliness — before finishing or asking to push.
 - **Pre-Push Review (Required):** before asking to push or pushing any approved changes, inspect the **final built output** served to search engines and crawlers:
   - Built HTML in `.next/server/app/` (`<title>`, `<meta name="description">`, canonical URLs, Open Graph image, `theme-color`, JSON-LD, `noindex` on private routes like `/saved`, `/ask`, `/auth`)
   - `robots.txt` rules (disallowing `/api/`, `/auth`, `/saved` and linking the sitemap index)

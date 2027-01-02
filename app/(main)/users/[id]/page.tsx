@@ -6,11 +6,13 @@ import { useEffect, useMemo, useState } from "react";
 import { Eye, EyeOff, Pencil, X } from "lucide-react";
 import { PostCard } from "@/components/PostCard";
 import { SmartTextarea } from "@/components/SmartTextarea";
+import { ProfileSkeleton } from "@/components/Skeletons";
 import { useAuth } from "@/components/AuthProvider";
 import { useToast } from "@/components/ToastProvider";
 import { getSavedIds, subscribeSaved, syncSavedFromServer } from "@/lib/saved";
 import { LABELS } from "@/lib/constants";
 import { formatTimeAgo } from "@/lib/time";
+import { getCached, setCached } from "@/lib/clientCache";
 import type { QuestionItem, UserProfile } from "@/types";
 
 export default function UserProfilePage() {
@@ -19,9 +21,15 @@ export default function UserProfilePage() {
   const { session, updateUser, login, logout } = useAuth();
   const { showToast } = useToast();
 
-  const [profile, setProfile] = useState<UserProfile | null>(null);
-  const [questions, setQuestions] = useState<QuestionItem[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [profile, setProfile] = useState<UserProfile | null>(
+    () => getCached<UserProfile>(`profile:${id}`) ?? null
+  );
+  const [questions, setQuestions] = useState<QuestionItem[]>(
+    () => getCached<QuestionItem[]>("questions:list") ?? []
+  );
+  const [loading, setLoading] = useState(
+    () => getCached<UserProfile>(`profile:${id}`) === undefined
+  );
   const [activeTab, setActiveTab] = useState<"questions" | "answers" | "saved">("questions");
   const [savedIds, setSavedIds] = useState<string[]>([]);
 
@@ -123,8 +131,11 @@ export default function UserProfilePage() {
         const found = Array.isArray(usersData)
           ? (usersData as UserProfile[]).find((u) => u._id === id) ?? null
           : null;
+        const qList = Array.isArray(questionsData) ? (questionsData as QuestionItem[]) : [];
+        if (found) setCached(`profile:${id}`, found);
+        setCached("questions:list", qList);
         setProfile(found);
-        setQuestions(Array.isArray(questionsData) ? (questionsData as QuestionItem[]) : []);
+        setQuestions(qList);
         if (found) {
           setName(found.name);
           setAbout(found.about ?? "");
@@ -448,10 +459,7 @@ export default function UserProfilePage() {
   return (
       <div className="min-w-0 flex-1 space-y-5">
         {loading ? (
-          <div className="space-y-4">
-            <div className="h-44 animate-pulse rounded-2xl border border-slate-200 bg-white" />
-            <div className="h-48 animate-pulse rounded-2xl border border-slate-200 bg-white" />
-          </div>
+          <ProfileSkeleton />
         ) : !profile ? (
           <div className="rounded-2xl border border-red-200 bg-red-50 p-6 text-sm text-red-700">
             Member not found.
@@ -492,440 +500,341 @@ export default function UserProfilePage() {
                 )}
               </div>
 
-              {editSection ? (
-                <form onSubmit={handleSave} className="max-w-2xl space-y-4 border-t border-slate-100 pt-5">
+              {editSection === "all" ? (
+                <form onSubmit={handleSave} className="space-y-5 border-t border-slate-100 pt-5">
                   <div className="flex items-center justify-between">
-                    <h2 className="text-sm font-bold text-slate-900">
-                      {editSection === "about"
-                        ? "Edit About"
-                        : editSection === "topics"
-                          ? "Edit Topics"
-                          : "Edit Profile"}
-                    </h2>
+                    <h2 className="text-base font-bold text-slate-900">Edit Profile</h2>
                     <button
                       type="button"
                       onClick={() => setEditSection(null)}
                       aria-label="Cancel editing"
-                      className="rounded-full p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 cursor-pointer"
+                      className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium text-slate-500 hover:bg-slate-100 hover:text-slate-800 cursor-pointer"
                     >
-                      <X className="h-4 w-4" aria-hidden="true" />
+                      <X className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Close</span>
                     </button>
                   </div>
 
                   {editSection === "all" && (
-                    <div className="space-y-3">
-                      <div>
-                        <label htmlFor="profile-name" className="block text-sm font-medium text-slate-700 mb-1">
-                          Display name
-                        </label>
-                        <input
-                          id="profile-name"
-                          type="text"
-                          required
-                          maxLength={60}
-                          value={name}
-                          onChange={(e) => setName(e.target.value)}
-                          className="w-full max-w-md rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-sm outline-none focus:border-indigo-500 focus:bg-white focus:ring-2 focus:ring-indigo-100"
-                        />
-                      </div>
-                      <div>
-                        <label htmlFor="profile-username" className="block text-sm font-medium text-slate-700 mb-1">
-                          Username <span className="font-normal text-slate-400">· permanent @handle</span>
-                        </label>
-                        <div className="flex max-w-md items-center overflow-hidden rounded-xl border border-slate-200 bg-slate-100/80">
-                          <span className="pl-3.5 text-sm text-slate-400">@</span>
-                          <input
-                            id="profile-username"
-                            type="text"
-                            disabled
-                            value={username || handle}
-                            className="w-full cursor-not-allowed bg-transparent px-1.5 py-2 text-sm text-slate-500 outline-none"
-                          />
-                        </div>
-                        <p className="mt-1 text-[11px] text-slate-400">
-                          Unique handle used for your profile URL — cannot be edited.
-                        </p>
-                      </div>
-                    </div>
-                  )}
-
-                  {editSection === "about" && (
-                    <div>
-                      <div className="mb-1 flex items-center justify-between">
-                        <label className="block text-sm font-medium text-slate-700">About</label>
-                        <span
-                          className={`text-[11px] tabular-nums ${
-                            about.length > 300 ? "text-red-600 font-medium" : "text-slate-400"
-                          }`}
-                        >
-                          {about.length}/300
-                        </span>
-                      </div>
-                      <SmartTextarea
-                        rows={3}
-                        value={about}
-                        onChange={(val) => setAbout(val.slice(0, 300))}
-                        placeholder="Tell the community about yourself..."
-                        assistAction="improve_clarity"
-                        contextTitle="User profile bio"
-                        contextTopics={selectedTags}
-                      />
-                    </div>
-                  )}
-
-                  {editSection === "topics" && (
-                    <div className="space-y-2">
-                      <div className="flex items-center justify-between">
-                        <label htmlFor="profile-topics" className="text-sm font-medium text-slate-700">
-                          Topics <span className="font-normal text-slate-400">· up to 8</span>
-                        </label>
-                        <span className="text-xs text-slate-400">{selectedTags.length}/8</span>
-                      </div>
-
-                      <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 focus-within:border-indigo-500 focus-within:bg-white focus-within:ring-2 focus-within:ring-indigo-100 transition">
-                        {selectedTags.map((tag) => (
-                          <span
-                            key={tag}
-                            className="inline-flex items-center gap-1 rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-medium text-indigo-700"
-                          >
-                            #{tag}
-                            <button
-                              type="button"
-                              aria-label={`Remove ${tag}`}
-                              onClick={() =>
-                                setSelectedTags((prev) => prev.filter((t) => t !== tag))
-                              }
-                              className="text-indigo-400 hover:text-indigo-900 cursor-pointer"
-                            >
-                              <X className="h-3 w-3" aria-hidden="true" />
-                            </button>
-                          </span>
-                        ))}
-
-                        {selectedTags.length < 8 && (
-                          <input
-                            id="profile-topics"
-                            type="text"
-                            value={tagQuery}
-                            onChange={(e) => {
-                              const raw = e.target.value;
-                              if (/[\s,]/.test(raw)) {
-                                const endsWithDelim = /[\s,]$/.test(raw);
-                                const parts = raw.split(/[\s,]+/).filter(Boolean);
-                                const toAdd = endsWithDelim ? parts : parts.slice(0, -1);
-                                const remainder = endsWithDelim ? "" : (parts[parts.length - 1] ?? "");
-                                if (toAdd.length > 0) addTags(toAdd);
-                                setTagQuery(remainder);
-                              } else {
-                                setTagQuery(raw);
-                              }
-                            }}
-                            onKeyDown={(e) => {
-                              if (e.key === "Enter" || e.key === "," || e.key === " ") {
-                                if (tagQuery.trim()) {
-                                  e.preventDefault();
-                                  addTags([tagQuery]);
-                                  setTagQuery("");
-                                } else if (e.key === " " || e.key === ",") {
-                                  e.preventDefault();
-                                }
-                              } else if (
-                                e.key === "Backspace" &&
-                                !tagQuery &&
-                                selectedTags.length > 0
-                              ) {
-                                setSelectedTags((prev) => prev.slice(0, -1));
-                              }
-                            }}
-                            placeholder="+ Add topic (space or comma)"
-                            className="min-w-[160px] flex-1 bg-transparent text-sm outline-none placeholder:text-slate-400"
-                          />
-                        )}
-                      </div>
-
-                      {selectedTags.length < 8 && (
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="text-[11px] text-slate-400">Suggestions:</span>
-                          {SUGGESTED_TOPICS.filter((t) => !selectedTags.includes(t)).map((topic) => (
-                            <button
-                              key={topic}
-                              type="button"
-                              onClick={() => addTags([topic])}
-                              className="rounded-full border border-slate-200 bg-white px-2.5 py-0.5 text-[11px] font-medium text-slate-600 hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700 transition cursor-pointer"
-                            >
-                              + #{topic}
-                            </button>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                  )}
-
-                  {saveError && (
-                    <p
-                      role="alert"
-                      className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2 text-xs font-medium text-red-700"
-                    >
-                      {saveError}
-                    </p>
-                  )}
-
-                  <div className="flex gap-2">
-                    <button
-                      type="submit"
-                      disabled={saving}
-                      className="rounded-full bg-qovra px-5 py-2 text-sm font-semibold text-white hover:brightness-110 disabled:opacity-50 transition cursor-pointer"
-                    >
-                      {saving ? "Saving..." : "Save changes"}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setEditSection(null)}
-                      className="rounded-full border border-slate-200 px-4 py-2 text-sm text-slate-600 hover:bg-slate-50 cursor-pointer"
-                    >
-                      Cancel
-                    </button>
-                  </div>
-
-                  {editSection === "all" && (
-                    <div className="space-y-3 border-t border-slate-200/80 pt-4">
-                      <div className="flex flex-wrap items-center justify-between gap-2 max-w-md">
+                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
+                      {/* Profile Details Card */}
+                      <div className="rounded-2xl border border-slate-200/80 bg-slate-50/40 p-5 space-y-4">
                         <div>
-                          <h3 className="text-sm font-bold text-slate-900">Email &amp; verification</h3>
-                          <p className="text-xs text-slate-500">
-                            Current: <span className="font-medium text-slate-700">{session?.result.email}</span>{" "}
+                          <h3 className="text-sm font-bold text-slate-900">Profile details</h3>
+                          <p className="text-xs text-slate-500 mt-0.5">
+                            How your name appears across Quovra.
+                          </p>
+                        </div>
+
+                        <div>
+                          <label htmlFor="profile-name" className="block text-xs font-semibold text-slate-700 mb-1.5">
+                            Display name
+                          </label>
+                          <input
+                            id="profile-name"
+                            type="text"
+                            required
+                            maxLength={60}
+                            value={name}
+                            onChange={(e) => setName(e.target.value)}
+                            className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
+                          />
+                        </div>
+
+                        <div>
+                          <label htmlFor="profile-username" className="block text-xs font-semibold text-slate-700 mb-1.5">
+                            Username <span className="font-normal text-slate-400">· permanent @handle</span>
+                          </label>
+                          <div className="flex items-center overflow-hidden rounded-xl border border-slate-200 bg-slate-100/90">
+                            <span className="pl-3.5 pr-0.5 text-sm text-slate-400">@</span>
+                            <input
+                              id="profile-username"
+                              type="text"
+                              disabled
+                              value={username || handle}
+                              className="w-full cursor-not-allowed bg-transparent py-2.5 pr-3.5 text-sm text-slate-500 outline-none"
+                            />
+                          </div>
+                          <p className="mt-1.5 text-[11px] text-slate-400">
+                            Unique handle for sign-in and your profile URL — cannot be edited.
+                          </p>
+                        </div>
+
+                        {saveError && (
+                          <p
+                            role="alert"
+                            className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2 text-xs font-medium text-red-700"
+                          >
+                            {saveError}
+                          </p>
+                        )}
+
+                        <div className="flex items-center gap-2 pt-1">
+                          <button
+                            type="submit"
+                            disabled={saving}
+                            className="rounded-full bg-qovra px-5 py-2 text-sm font-semibold text-white shadow-sm hover:brightness-110 disabled:opacity-50 transition cursor-pointer"
+                          >
+                            {saving ? "Saving..." : "Save changes"}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setEditSection(null)}
+                            className="rounded-full border border-slate-200 bg-white px-4 py-2 text-sm text-slate-600 hover:bg-slate-50 cursor-pointer"
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Account Security Column */}
+                      <div className="space-y-4">
+                        {/* Email & Verification Card */}
+                        <div className="rounded-2xl border border-slate-200/80 bg-slate-50/40 p-5 space-y-3">
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <h3 className="text-sm font-bold text-slate-900">Email &amp; verification</h3>
+                              <p className="mt-0.5 text-xs text-slate-500 truncate">
+                                <span className="font-medium text-slate-700">{session?.result.email}</span>
+                              </p>
+                            </div>
                             {session?.result.emailVerified ? (
-                              <span className="ml-1 inline-flex rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 ring-1 ring-inset ring-emerald-200">
+                              <span className="shrink-0 inline-flex rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700 ring-1 ring-inset ring-emerald-200">
                                 Verified
                               </span>
                             ) : (
-                              <span className="ml-1 inline-flex rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-700 ring-1 ring-inset ring-amber-200">
+                              <span className="shrink-0 inline-flex rounded-full bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-700 ring-1 ring-inset ring-amber-200">
                                 Unverified
                               </span>
                             )}
-                          </p>
-                        </div>
-                      </div>
+                          </div>
 
-                      {session && !session.result.emailVerified && (
-                        <div className="rounded-xl border border-amber-200/80 bg-amber-50/50 p-3 space-y-2.5 max-w-md">
-                          {!verifySent ? (
-                            <div className="flex flex-wrap items-center justify-between gap-2">
-                              <p className="text-xs text-amber-900">
-                                Verify your email address with a 6-digit OTP.
-                              </p>
-                              <button
-                                type="button"
-                                disabled={verifyBusy}
-                                onClick={handleSendVerifyOtp}
-                                className="rounded-full bg-amber-600 px-3.5 py-1 text-xs font-semibold text-white hover:bg-amber-700 disabled:opacity-50 transition cursor-pointer"
-                              >
-                                {verifyBusy ? "Sending..." : "Verify email"}
-                              </button>
-                            </div>
-                          ) : (
-                            <div className="flex flex-wrap items-center gap-2">
-                              <input
-                                type="text"
-                                inputMode="numeric"
-                                maxLength={6}
-                                placeholder="6-digit OTP"
-                                value={verifyOtp}
-                                onChange={(e) =>
-                                  setVerifyOtp(e.target.value.replace(/\D/g, "").slice(0, 6))
-                                }
-                                className="min-w-[120px] flex-1 rounded-xl border border-amber-200 bg-white px-3 py-1.5 text-sm tracking-widest outline-none focus:border-amber-500"
-                              />
-                              <button
-                                type="button"
-                                disabled={verifyBusy || verifyOtp.length !== 6}
-                                onClick={handleConfirmVerifyOtp}
-                                className="rounded-full bg-amber-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-amber-700 disabled:opacity-50 transition cursor-pointer"
-                              >
-                                {verifyBusy ? "Verifying..." : "Confirm"}
-                              </button>
-                              <button
-                                type="button"
-                                disabled={verifyBusy}
-                                onClick={handleSendVerifyOtp}
-                                className="text-xs font-medium text-amber-800 hover:underline cursor-pointer"
-                              >
-                                Resend
-                              </button>
+                          {session && !session.result.emailVerified && (
+                            <div className="rounded-xl border border-amber-200/80 bg-amber-50/60 p-3 space-y-2.5">
+                              {!verifySent ? (
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                  <p className="text-xs text-amber-900">
+                                    Verify your email address with a 6-digit OTP.
+                                  </p>
+                                  <button
+                                    type="button"
+                                    disabled={verifyBusy}
+                                    onClick={handleSendVerifyOtp}
+                                    className="rounded-full bg-amber-600 px-3.5 py-1 text-xs font-semibold text-white hover:bg-amber-700 disabled:opacity-50 transition cursor-pointer"
+                                  >
+                                    {verifyBusy ? "Sending..." : "Verify email"}
+                                  </button>
+                                </div>
+                              ) : (
+                                <div className="space-y-1.5">
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    <input
+                                      type="text"
+                                      inputMode="numeric"
+                                      maxLength={6}
+                                      placeholder="6-digit OTP"
+                                      value={verifyOtp}
+                                      onChange={(e) =>
+                                        setVerifyOtp(e.target.value.replace(/\D/g, "").slice(0, 6))
+                                      }
+                                      className="min-w-[120px] flex-1 rounded-xl border border-amber-200 bg-white px-3 py-1.5 text-sm tracking-widest outline-none focus:border-amber-500"
+                                    />
+                                    <button
+                                      type="button"
+                                      disabled={verifyBusy || verifyOtp.length !== 6}
+                                      onClick={handleConfirmVerifyOtp}
+                                      className="rounded-full bg-amber-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-amber-700 disabled:opacity-50 transition cursor-pointer"
+                                    >
+                                      {verifyBusy ? "Verifying..." : "Confirm"}
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={verifyBusy}
+                                      onClick={handleSendVerifyOtp}
+                                      className="text-xs font-medium text-amber-800 hover:underline cursor-pointer"
+                                    >
+                                      Resend
+                                    </button>
+                                  </div>
+                                  <p className="text-[11px] text-amber-800/80">
+                                    Code expires in 15 minutes.
+                                  </p>
+                                </div>
+                              )}
                             </div>
                           )}
-                        </div>
-                      )}
 
-                      {!pendingEmail ? (
-                        <div className="flex flex-wrap items-center gap-2 max-w-md">
-                          <input
-                            type="email"
-                            placeholder="New email address"
-                            value={newEmailInput}
-                            onChange={(e) => setNewEmailInput(e.target.value)}
-                            className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-sm outline-none focus:border-indigo-500 focus:bg-white focus:ring-2 focus:ring-indigo-100"
-                          />
+                          {!pendingEmail ? (
+                            <div className="space-y-1.5">
+                              <div className="flex items-center gap-2">
+                                <input
+                                  type="email"
+                                  placeholder="New email address"
+                                  value={newEmailInput}
+                                  onChange={(e) => setNewEmailInput(e.target.value)}
+                                  className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm text-slate-900 placeholder:text-slate-400 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
+                                />
+                                <button
+                                  type="button"
+                                  disabled={emailBusy || !newEmailInput.trim()}
+                                  onClick={handleRequestEmailChange}
+                                  className="shrink-0 rounded-full border border-indigo-200 bg-white px-4 py-2 text-xs font-semibold text-indigo-700 hover:bg-indigo-600 hover:border-indigo-600 hover:text-white disabled:opacity-45 disabled:hover:bg-white disabled:hover:text-indigo-700 disabled:hover:border-indigo-200 transition cursor-pointer"
+                                >
+                                  {emailBusy ? "Sending..." : "Send OTPs"}
+                                </button>
+                              </div>
+                              <p className="text-[11px] text-slate-400">
+                                Can be changed once every 30 days. Requires OTP from both emails.
+                              </p>
+                            </div>
+                          ) : (
+                            <div className="space-y-2.5">
+                              <p className="text-xs text-indigo-700">
+                                Enter the codes sent to <span className="font-semibold">{session?.result.email}</span> and <span className="font-semibold">{pendingEmail}</span> (expire in 15 minutes):
+                              </p>
+                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                                <input
+                                  type="text"
+                                  inputMode="numeric"
+                                  maxLength={6}
+                                  placeholder="Current email OTP"
+                                  value={oldEmailOtp}
+                                  onChange={(e) =>
+                                    setOldEmailOtp(e.target.value.replace(/\D/g, "").slice(0, 6))
+                                  }
+                                  className="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm tracking-widest outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
+                                />
+                                <input
+                                  type="text"
+                                  inputMode="numeric"
+                                  maxLength={6}
+                                  placeholder="New email OTP"
+                                  value={newEmailOtp}
+                                  onChange={(e) =>
+                                    setNewEmailOtp(e.target.value.replace(/\D/g, "").slice(0, 6))
+                                  }
+                                  className="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm tracking-widest outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
+                                />
+                              </div>
+                              <div className="flex items-center gap-2">
+                                <button
+                                  type="button"
+                                  disabled={emailBusy || oldEmailOtp.length !== 6 || newEmailOtp.length !== 6}
+                                  onClick={handleConfirmEmailChange}
+                                  className="rounded-full bg-qovra px-4 py-1.5 text-xs font-semibold text-white hover:brightness-110 disabled:opacity-50 transition cursor-pointer"
+                                >
+                                  {emailBusy ? "Verifying..." : "Verify & update email"}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setPendingEmail(null);
+                                    setEmailError(null);
+                                  }}
+                                  className="text-xs text-slate-500 hover:text-slate-800 cursor-pointer"
+                                >
+                                  Cancel
+                                </button>
+                              </div>
+                            </div>
+                          )}
+
+                          {emailError && (
+                            <p className="text-xs font-medium text-red-600">{emailError}</p>
+                          )}
+                        </div>
+
+                        {/* Change Password Card */}
+                        <div className="rounded-2xl border border-slate-200/80 bg-slate-50/40 p-5 space-y-3">
+                          <div className="flex items-center justify-between gap-2">
+                            <h3 className="text-sm font-bold text-slate-900">Change password</h3>
+                            <button
+                              type="button"
+                              onClick={() => setShowPasswords((v) => !v)}
+                              className="inline-flex items-center gap-1 text-xs font-medium text-slate-500 hover:text-indigo-700 cursor-pointer"
+                            >
+                              {showPasswords ? (
+                                <>
+                                  <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />
+                                  <span>Hide</span>
+                                </>
+                              ) : (
+                                <>
+                                  <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                                  <span>Show</span>
+                                </>
+                              )}
+                            </button>
+                          </div>
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                            <input
+                              type={showPasswords ? "text" : "password"}
+                              autoComplete="current-password"
+                              placeholder="Current password"
+                              value={currentPassword}
+                              onChange={(e) => setCurrentPassword(e.target.value)}
+                              className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm text-slate-900 placeholder:text-slate-400 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
+                            />
+                            <input
+                              type={showPasswords ? "text" : "password"}
+                              autoComplete="new-password"
+                              placeholder="New password (8+ chars)"
+                              value={newPassword}
+                              onChange={(e) => setNewPassword(e.target.value)}
+                              className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm text-slate-900 placeholder:text-slate-400 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
+                            />
+                          </div>
+                          {passwordError && (
+                            <p className="text-xs font-medium text-red-600">{passwordError}</p>
+                          )}
                           <button
                             type="button"
-                            disabled={emailBusy || !newEmailInput.trim()}
-                            onClick={handleRequestEmailChange}
-                            className="rounded-full border border-indigo-200 bg-indigo-50 px-4 py-2 text-xs font-semibold text-indigo-700 hover:bg-indigo-600 hover:text-white disabled:opacity-50 transition cursor-pointer"
+                            disabled={updatingPassword || !currentPassword || !newPassword}
+                            onClick={handleChangePassword}
+                            className="rounded-full border border-indigo-200 bg-white px-4 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-600 hover:border-indigo-600 hover:text-white disabled:opacity-45 disabled:hover:bg-white disabled:hover:text-indigo-700 disabled:hover:border-indigo-200 transition cursor-pointer"
                           >
-                            {emailBusy ? "Sending..." : "Send OTPs"}
+                            {updatingPassword ? "Updating..." : "Update password"}
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {editSection === "all" && (
+                    <div className="rounded-2xl border border-red-100 bg-red-50/30 px-5 py-3.5">
+                      {!showDeleteConfirm ? (
+                        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                          <p className="text-xs text-slate-600">
+                            Permanently delete your account and all associated data. This action cannot be undone.
+                          </p>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setShowDeleteConfirm(true);
+                              setDeleteError(null);
+                              setDeletePassword("");
+                            }}
+                            className="shrink-0 self-start sm:self-auto rounded-full border border-red-200 bg-white px-4 py-1.5 text-xs font-semibold text-red-600 hover:bg-red-600 hover:border-red-600 hover:text-white transition cursor-pointer"
+                          >
+                            Delete account
                           </button>
                         </div>
                       ) : (
-                        <div className="space-y-2.5 max-w-md">
-                          <p className="text-xs text-indigo-700">
-                            Enter the codes sent to <span className="font-semibold">{session?.result.email}</span> and <span className="font-semibold">{pendingEmail}</span>:
-                          </p>
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                            <input
-                              type="text"
-                              inputMode="numeric"
-                              maxLength={6}
-                              placeholder="Current email OTP"
-                              value={oldEmailOtp}
-                              onChange={(e) =>
-                                setOldEmailOtp(e.target.value.replace(/\D/g, "").slice(0, 6))
-                              }
-                              className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-sm tracking-widest outline-none focus:border-indigo-500 focus:bg-white focus:ring-2 focus:ring-indigo-100"
-                            />
-                            <input
-                              type="text"
-                              inputMode="numeric"
-                              maxLength={6}
-                              placeholder="New email OTP"
-                              value={newEmailOtp}
-                              onChange={(e) =>
-                                setNewEmailOtp(e.target.value.replace(/\D/g, "").slice(0, 6))
-                              }
-                              className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-sm tracking-widest outline-none focus:border-indigo-500 focus:bg-white focus:ring-2 focus:ring-indigo-100"
-                            />
-                          </div>
-                          <div className="flex items-center gap-2">
-                            <button
-                              type="button"
-                              disabled={emailBusy || oldEmailOtp.length !== 6 || newEmailOtp.length !== 6}
-                              onClick={handleConfirmEmailChange}
-                              className="rounded-full bg-qovra px-4 py-1.5 text-xs font-semibold text-white hover:brightness-110 disabled:opacity-50 transition cursor-pointer"
-                            >
-                              {emailBusy ? "Verifying..." : "Verify & update email"}
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setPendingEmail(null);
-                                setEmailError(null);
-                              }}
-                              className="text-xs text-slate-500 hover:text-slate-800 cursor-pointer"
-                            >
-                              Cancel
-                            </button>
-                          </div>
-                        </div>
-                      )}
-
-                      {emailError && (
-                        <p className="text-xs font-medium text-red-600">{emailError}</p>
-                      )}
-                    </div>
-                  )}
-
-                  {editSection === "all" && (
-                    <div className="space-y-3 border-t border-slate-200/80 pt-4">
-                      <div className="flex items-center justify-between gap-2 max-w-md">
-                        <h3 className="text-sm font-bold text-slate-900">Change password</h3>
-                        <button
-                          type="button"
-                          onClick={() => setShowPasswords((v) => !v)}
-                          className="inline-flex items-center gap-1 text-xs font-medium text-slate-500 hover:text-indigo-700 cursor-pointer"
-                        >
-                          {showPasswords ? (
-                            <>
-                              <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />
-                              <span>Hide</span>
-                            </>
-                          ) : (
-                            <>
-                              <Eye className="h-3.5 w-3.5" aria-hidden="true" />
-                              <span>Show</span>
-                            </>
-                          )}
-                        </button>
-                      </div>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-w-md">
-                        <input
-                          type={showPasswords ? "text" : "password"}
-                          autoComplete="current-password"
-                          placeholder="Current password"
-                          value={currentPassword}
-                          onChange={(e) => setCurrentPassword(e.target.value)}
-                          className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-sm outline-none focus:border-indigo-500 focus:bg-white focus:ring-2 focus:ring-indigo-100"
-                        />
-                        <input
-                          type={showPasswords ? "text" : "password"}
-                          autoComplete="new-password"
-                          placeholder="New password (8+ chars)"
-                          value={newPassword}
-                          onChange={(e) => setNewPassword(e.target.value)}
-                          className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-sm outline-none focus:border-indigo-500 focus:bg-white focus:ring-2 focus:ring-indigo-100"
-                        />
-                      </div>
-                      {passwordError && (
-                        <p className="text-xs font-medium text-red-600">{passwordError}</p>
-                      )}
-                      <button
-                        type="button"
-                        disabled={updatingPassword || !currentPassword || !newPassword}
-                        onClick={handleChangePassword}
-                        className="rounded-full border border-indigo-200 bg-indigo-50 px-4 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-600 hover:text-white disabled:opacity-50 transition cursor-pointer"
-                      >
-                        {updatingPassword ? "Updating..." : "Update password"}
-                      </button>
-                    </div>
-                  )}
-
-                  {editSection === "all" && (
-                    <div className="space-y-2.5 border-t border-red-100 pt-4 max-w-md">
-                      <div>
-                        <h3 className="text-sm font-bold text-red-700">Danger zone</h3>
-                        <p className="text-xs text-slate-500">
-                          Permanently delete your account. This action cannot be undone.
-                        </p>
-                      </div>
-                      {!showDeleteConfirm ? (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setShowDeleteConfirm(true);
-                            setDeleteError(null);
-                            setDeletePassword("");
-                          }}
-                          className="rounded-full border border-red-200 bg-red-50 px-4 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-600 hover:text-white transition cursor-pointer"
-                        >
-                          Delete account
-                        </button>
-                      ) : (
-                        <div className="space-y-2.5 rounded-xl border border-red-200 bg-red-50/50 p-3">
+                        <div className="flex flex-col sm:flex-row sm:items-center gap-2.5">
                           <input
                             type="password"
                             autoComplete="current-password"
-                            placeholder="Confirm your password"
+                            placeholder="Confirm your password to delete"
                             value={deletePassword}
                             onChange={(e) => setDeletePassword(e.target.value)}
-                            className="w-full rounded-xl border border-red-200 bg-white px-3.5 py-2 text-sm outline-none focus:border-red-500"
+                            className="min-w-0 flex-1 rounded-xl border border-red-200 bg-white px-3.5 py-2 text-sm outline-none focus:border-red-500"
                           />
-                          {deleteError && (
-                            <p className="text-xs font-medium text-red-700">{deleteError}</p>
-                          )}
-                          <div className="flex items-center gap-2">
+                          <div className="flex items-center gap-2 shrink-0">
                             <button
                               type="button"
                               disabled={deletingAccount || !deletePassword}
                               onClick={handleDeleteAccount}
-                              className="rounded-full bg-red-600 px-4 py-1.5 text-xs font-semibold text-white hover:bg-red-700 disabled:opacity-50 transition cursor-pointer"
+                              className="rounded-full bg-red-600 px-4 py-2 text-xs font-semibold text-white hover:bg-red-700 disabled:opacity-50 transition cursor-pointer"
                             >
                               {deletingAccount ? "Deleting..." : "Permanently delete"}
                             </button>
@@ -936,33 +845,86 @@ export default function UserProfilePage() {
                                 setDeletePassword("");
                                 setDeleteError(null);
                               }}
-                              className="text-xs text-slate-600 hover:text-slate-900 cursor-pointer"
+                              className="px-2 text-xs text-slate-600 hover:text-slate-900 cursor-pointer"
                             >
                               Cancel
                             </button>
                           </div>
                         </div>
                       )}
-                    </div>
-                  )}
-                </form>
-              ) : (
-                <div className="grid grid-cols-1 gap-4 border-t border-slate-100 pt-5">
-                  <div>
-                    <div className="mb-1 flex items-center gap-2">
-                      <h2 className="text-sm font-bold text-slate-900">About</h2>
-                      {isOwner && profile.about && (
-                        <button
-                          type="button"
-                          onClick={() => openEdit("about")}
-                          aria-label="Edit about"
-                          className="text-slate-400 hover:text-indigo-600 cursor-pointer"
-                        >
-                          <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
-                        </button>
+                      {deleteError && showDeleteConfirm && (
+                        <p className="mt-2 text-xs font-medium text-red-700">{deleteError}</p>
                       )}
                     </div>
-                    {profile.about ? (
+                  )}
+
+                </form>
+              ) : (
+                <div className="grid grid-cols-1 gap-5 border-t border-slate-100 pt-5">
+                  {/* About Section (inline editable without hiding Topics) */}
+                  <div>
+                    <div className="mb-1.5 flex max-w-2xl items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <h2 className="text-sm font-bold text-slate-900">About</h2>
+                        {isOwner && profile.about && editSection !== "about" && (
+                          <button
+                            type="button"
+                            onClick={() => openEdit("about")}
+                            aria-label="Edit about"
+                            className="text-slate-400 hover:text-indigo-600 cursor-pointer"
+                          >
+                            <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                          </button>
+                        )}
+                      </div>
+                      {editSection === "about" && (
+                        <span
+                          className={`text-[11px] tabular-nums ${
+                            about.length > 300 ? "text-red-600 font-medium" : "text-slate-400"
+                          }`}
+                        >
+                          {about.length}/300
+                        </span>
+                      )}
+                    </div>
+
+                    {editSection === "about" ? (
+                      <form onSubmit={handleSave} className="max-w-2xl space-y-2.5">
+                        <SmartTextarea
+                          rows={3}
+                          value={about}
+                          onChange={(val) => setAbout(val.slice(0, 300))}
+                          placeholder="Tell the community about yourself..."
+                          assistAction="improve_clarity"
+                          contextTitle="User profile bio"
+                          contextTopics={selectedTags}
+                        />
+                        {saveError && (
+                          <p
+                            role="alert"
+                            className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2 text-xs font-medium text-red-700"
+                          >
+                            {saveError}
+                          </p>
+                        )}
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="submit"
+                            disabled={saving}
+                            className="rounded-full bg-qovra px-4 py-1.5 text-xs font-semibold text-white hover:brightness-110 disabled:opacity-50 transition cursor-pointer"
+                          >
+                            {saving ? "Saving..." : "Save about"}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setEditSection(null)}
+                            className="rounded-full border border-slate-200 bg-white px-3.5 py-1.5 text-xs text-slate-600 hover:bg-slate-50 cursor-pointer"
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      </form>
+                    ) : profile.about ? (
                       <p className="text-sm leading-relaxed text-slate-600 whitespace-pre-wrap">
                         {profile.about}
                       </p>
@@ -983,26 +945,143 @@ export default function UserProfilePage() {
                     )}
                   </div>
 
+                  {/* Topics Section (inline editable without hiding About) */}
                   <div>
-                    <div className="mb-2 flex items-center gap-2">
-                      <h2 className="text-sm font-bold text-slate-900">Topics</h2>
-                      {isOwner && Boolean(profile.tags?.length) && (
-                        <button
-                          type="button"
-                          onClick={() => openEdit("topics")}
-                          aria-label="Edit topics"
-                          className="text-slate-400 hover:text-indigo-600 cursor-pointer"
-                        >
-                          <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
-                        </button>
+                    <div className="mb-2 flex max-w-2xl items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <h2 className="text-sm font-bold text-slate-900">
+                          Topics
+                          {editSection === "topics" && (
+                            <span className="ml-1.5 text-xs font-normal text-slate-400">· up to 8</span>
+                          )}
+                        </h2>
+                        {isOwner && Boolean(profile.tags?.length) && editSection !== "topics" && (
+                          <button
+                            type="button"
+                            onClick={() => openEdit("topics")}
+                            aria-label="Edit topics"
+                            className="text-slate-400 hover:text-indigo-600 cursor-pointer"
+                          >
+                            <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                          </button>
+                        )}
+                      </div>
+                      {editSection === "topics" && (
+                        <span className="text-xs text-slate-400 tabular-nums">{selectedTags.length}/8</span>
                       )}
                     </div>
-                    {profile.tags?.length ? (
+
+                    {editSection === "topics" ? (
+                      <form onSubmit={handleSave} className="max-w-2xl space-y-2.5">
+                        <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 focus-within:border-indigo-500 focus-within:bg-white focus-within:ring-2 focus-within:ring-indigo-100 transition">
+                          {selectedTags.map((tag) => (
+                            <span
+                              key={tag}
+                              className="inline-flex items-center gap-1 rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-medium text-indigo-700"
+                            >
+                              #{tag}
+                              <button
+                                type="button"
+                                aria-label={`Remove ${tag}`}
+                                onClick={() =>
+                                  setSelectedTags((prev) => prev.filter((t) => t !== tag))
+                                }
+                                className="text-indigo-400 hover:text-indigo-900 cursor-pointer"
+                              >
+                                <X className="h-3 w-3" aria-hidden="true" />
+                              </button>
+                            </span>
+                          ))}
+
+                          {selectedTags.length < 8 && (
+                            <input
+                              id="profile-topics"
+                              type="text"
+                              value={tagQuery}
+                              onChange={(e) => {
+                                const raw = e.target.value;
+                                if (/[\s,]/.test(raw)) {
+                                  const endsWithDelim = /[\s,]$/.test(raw);
+                                  const parts = raw.split(/[\s,]+/).filter(Boolean);
+                                  const toAdd = endsWithDelim ? parts : parts.slice(0, -1);
+                                  const remainder = endsWithDelim ? "" : (parts[parts.length - 1] ?? "");
+                                  if (toAdd.length > 0) addTags(toAdd);
+                                  setTagQuery(remainder);
+                                } else {
+                                  setTagQuery(raw);
+                                }
+                              }}
+                              onKeyDown={(e) => {
+                                if (e.key === "Enter" || e.key === "," || e.key === " ") {
+                                  if (tagQuery.trim()) {
+                                    e.preventDefault();
+                                    addTags([tagQuery]);
+                                    setTagQuery("");
+                                  } else if (e.key === " " || e.key === ",") {
+                                    e.preventDefault();
+                                  }
+                                } else if (
+                                  e.key === "Backspace" &&
+                                  !tagQuery &&
+                                  selectedTags.length > 0
+                                ) {
+                                  setSelectedTags((prev) => prev.slice(0, -1));
+                                }
+                              }}
+                              placeholder="+ Add topic (space or comma)"
+                              className="min-w-[160px] flex-1 bg-transparent text-sm outline-none placeholder:text-slate-400"
+                            />
+                          )}
+                        </div>
+
+                        {selectedTags.length < 8 && (
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="text-[11px] text-slate-400">Suggestions:</span>
+                            {SUGGESTED_TOPICS.filter((t) => !selectedTags.includes(t)).map((topic) => (
+                              <button
+                                key={topic}
+                                type="button"
+                                onClick={() => addTags([topic])}
+                                className="rounded-full border border-slate-200 bg-white px-2.5 py-0.5 text-[11px] font-medium text-slate-600 hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700 transition cursor-pointer"
+                              >
+                                + #{topic}
+                              </button>
+                            ))}
+                          </div>
+                        )}
+
+                        {saveError && (
+                          <p
+                            role="alert"
+                            className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2 text-xs font-medium text-red-700"
+                          >
+                            {saveError}
+                          </p>
+                        )}
+
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="submit"
+                            disabled={saving}
+                            className="rounded-full bg-qovra px-4 py-1.5 text-xs font-semibold text-white hover:brightness-110 disabled:opacity-50 transition cursor-pointer"
+                          >
+                            {saving ? "Saving..." : "Save topics"}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setEditSection(null)}
+                            className="rounded-full border border-slate-200 bg-white px-3.5 py-1.5 text-xs text-slate-600 hover:bg-slate-50 cursor-pointer"
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      </form>
+                    ) : profile.tags?.length ? (
                       <div className="flex flex-wrap gap-1.5">
                         {profile.tags.map((tag) => (
                           <Link
                             key={tag}
-                            href={`/questions?tag=${encodeURIComponent(tag)}`}
+                            href={`/topics/${encodeURIComponent(tag)}`}
                             className="rounded-full bg-indigo-50 px-3 py-1 text-xs font-medium text-indigo-700 hover:bg-qovra hover:text-white transition"
                           >
                             #{tag}

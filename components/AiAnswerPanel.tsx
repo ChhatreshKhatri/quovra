@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { Sparkles } from "lucide-react";
 import { MarkdownText } from "./MarkdownText";
 import { useAuth } from "./AuthProvider";
 
@@ -91,10 +92,9 @@ export function AiAnswerPanel({ questionId }: AiAnswerPanelProps) {
       <div className="rounded-[15px] bg-white p-5 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <span
-              className={`inline-block h-2.5 w-2.5 rounded-full bg-qovra ${
-                streaming ? "animate-pulse" : ""
-              }`}
+            <Sparkles
+              className={`h-4 w-4 text-indigo-600 ${streaming ? "animate-pulse" : ""}`}
+              aria-hidden="true"
             />
             <h3 className="text-sm font-semibold text-zinc-950">Quovra AI</h3>
             <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-[10px] font-semibold text-indigo-700">

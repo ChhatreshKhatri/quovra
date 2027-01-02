@@ -16,6 +16,7 @@ import { AiAnswerPanel } from "@/components/AiAnswerPanel";
 import { BrandLogo } from "@/components/BrandLogo";
 import { ThreadSummary } from "@/components/ThreadSummary";
 import { MarkdownText } from "@/components/MarkdownText";
+import { ReplySkeleton } from "@/components/Skeletons";
 import { SmartTextarea } from "@/components/SmartTextarea";
 import { useAuth } from "@/components/AuthProvider";
 import { useToast } from "@/components/ToastProvider";
@@ -26,6 +27,7 @@ import { getPostUrl } from "@/lib/slug";
 import { TRANSLATE_TARGETS, getLanguageMeta } from "@/lib/languages";
 import { formatTimeAgo } from "@/lib/time";
 import { useLiveRefresh } from "@/lib/useLiveRefresh";
+import { getCached, setCached } from "@/lib/clientCache";
 import type { QuestionItem } from "@/types";
 
 export function PostDetailClient() {
@@ -34,8 +36,12 @@ export function PostDetailClient() {
   const { session } = useAuth();
   const { showToast } = useToast();
 
-  const [question, setQuestion] = useState<QuestionItem | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [question, setQuestion] = useState<QuestionItem | null>(
+    () => getCached<QuestionItem>(`post:${id}`) ?? null
+  );
+  const [loading, setLoading] = useState(
+    () => getCached<QuestionItem>(`post:${id}`) === undefined
+  );
   const [error, setError] = useState<string | null>(null);
   const [answerBody, setAnswerBody] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -123,7 +129,10 @@ export function PostDetailClient() {
     fetch(`/api/questions/${id}`, { cache: "no-store" })
       .then((res) => (res.ok ? res.json() : null))
       .then((data: QuestionItem | null) => {
-        if (data?._id) setQuestion(data);
+        if (data?._id) {
+          setCached(`post:${id}`, data);
+          setQuestion(data);
+        }
       })
       .catch(() => {
         // Silent background refresh — don't interrupt reading or typing
@@ -145,7 +154,12 @@ export function PostDetailClient() {
         }
         const data: QuestionItem = await res.json();
         if (!cancelled) {
+          setCached(`post:${id}`, data);
           setQuestion(data);
+          const sourceLang = data.language || "en";
+          setTargetLang((prev) =>
+            prev === sourceLang ? (sourceLang === "hi" ? "en" : "hi") : prev
+          );
           setError(null);
           const canonical = getPostUrl(data._id, data.questionTitle, data.postType);
           if (window.location.pathname !== canonical) {
@@ -264,8 +278,25 @@ export function PostDetailClient() {
   return (
       <div className="min-w-0 flex-1 space-y-6">
         {loading ? (
-          <div className="rounded-2xl border border-zinc-200 bg-white p-8 text-sm text-zinc-500">
-            Loading discussion...
+          <div className="space-y-4">
+            <div className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-xs space-y-4 animate-pulse">
+              <div className="flex items-center gap-2.5">
+                <div className="h-6 w-6 rounded-full bg-slate-200" />
+                <div className="h-3.5 w-32 rounded-full bg-slate-200" />
+                <div className="h-3 w-16 rounded-full bg-slate-100" />
+              </div>
+              <div className="h-7 w-3/4 rounded-lg bg-slate-200" />
+              <div className="space-y-2">
+                <div className="h-4 w-full rounded bg-slate-100" />
+                <div className="h-4 w-11/12 rounded bg-slate-100" />
+                <div className="h-4 w-2/3 rounded bg-slate-100" />
+              </div>
+              <div className="flex gap-2 pt-2">
+                <div className="h-6 w-16 rounded-full bg-slate-100" />
+                <div className="h-6 w-20 rounded-full bg-slate-100" />
+              </div>
+            </div>
+            <ReplySkeleton />
           </div>
         ) : error || !question ? (
           <div className="rounded-2xl border border-red-200 bg-red-50 p-6 text-sm text-red-700">
@@ -346,52 +377,11 @@ export function PostDetailClient() {
                 {showTranslated && translation ? translation.body : question.questionBody}
               </p>
 
-              {/* On-demand AI translation bar */}
-              <div className="flex flex-wrap items-center gap-2 pt-1 text-xs">
-                <Languages className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
-                <select
-                  aria-label="Translation language"
-                  value={targetLang}
-                  onChange={(e) => setTargetLang(e.target.value)}
-                  className="rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-medium text-slate-700 outline-none focus:border-indigo-500"
-                >
-                  {TRANSLATE_TARGETS.map((lang) => (
-                    <option key={lang.code} value={lang.code}>
-                      {lang.name}
-                    </option>
-                  ))}
-                </select>
-                <button
-                  type="button"
-                  disabled={translating}
-                  onClick={() => handleTranslate(targetLang)}
-                  className="rounded-full border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:border-indigo-300 hover:text-indigo-700 disabled:opacity-50 transition cursor-pointer"
-                >
-                  {translating
-                    ? "Translating…"
-                    : `Translate to ${getLanguageMeta(targetLang).name}`}
-                </button>
-                {translation && !showTranslated && (
-                  <button
-                    type="button"
-                    onClick={() => setShowTranslated(true)}
-                    className="text-[11px] font-semibold text-indigo-600 hover:underline cursor-pointer"
-                  >
-                    Show {getLanguageMeta(translation.lang).name} translation
-                  </button>
-                )}
-              </div>
-              {translateError && (
-                <p className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
-                  {translateError}
-                </p>
-              )}
-
               <div className="flex flex-wrap gap-1.5">
                 {question.questionTags.map((tag) => (
                   <Link
                     key={tag}
-                    href={`/questions?tag=${encodeURIComponent(tag)}`}
+                    href={`/topics/${encodeURIComponent(tag)}`}
                     className="rounded-full bg-zinc-100 px-2.5 py-0.5 text-xs font-medium text-zinc-600 hover:bg-indigo-50 hover:text-indigo-700 transition"
                   >
                     #{tag}
@@ -400,8 +390,9 @@ export function PostDetailClient() {
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
-                {/* Modern segmented vote control */}
-                <div className="inline-flex items-center overflow-hidden rounded-full border border-slate-200/90 bg-slate-50/80 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
+                <div className="flex flex-wrap items-center gap-2.5">
+                  {/* Modern segmented vote control */}
+                  <div className="inline-flex items-center overflow-hidden rounded-full border border-slate-200/90 bg-slate-50/80 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
                   <button
                     type="button"
                     aria-label="Upvote"
@@ -436,6 +427,50 @@ export function PostDetailClient() {
                       aria-hidden="true"
                     />
                   </button>
+                </div>
+
+                  {/* On-demand AI translation control */}
+                  <div className="inline-flex flex-wrap items-center gap-1.5 text-xs">
+                    <div className="inline-flex items-center overflow-hidden rounded-full border border-slate-200/90 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
+                      <span className="pl-2.5 pr-1 text-slate-400">
+                        <Languages className="h-3.5 w-3.5" aria-hidden="true" />
+                      </span>
+                      <select
+                        aria-label="Translation language"
+                        value={targetLang}
+                        onChange={(e) => setTargetLang(e.target.value)}
+                        className="bg-transparent py-1.5 pr-1.5 text-xs font-medium text-slate-700 outline-none cursor-pointer"
+                      >
+                        {TRANSLATE_TARGETS.map((lang) => (
+                          <option key={lang.code} value={lang.code}>
+                            {lang.name}
+                          </option>
+                        ))}
+                      </select>
+                      <span className="h-4 w-px bg-slate-200" aria-hidden="true" />
+                      <button
+                        type="button"
+                        disabled={translating || targetLang === (question.language || "en")}
+                        onClick={() => handleTranslate(targetLang)}
+                        className="px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-indigo-50/70 hover:text-indigo-700 disabled:opacity-50 transition cursor-pointer"
+                      >
+                        {translating
+                          ? "Translating…"
+                          : targetLang === (question.language || "en")
+                            ? `Already in ${getLanguageMeta(targetLang).name}`
+                            : "Translate"}
+                      </button>
+                    </div>
+                    {translation && !showTranslated && (
+                      <button
+                        type="button"
+                        onClick={() => setShowTranslated(true)}
+                        className="text-[11px] font-semibold text-indigo-600 hover:underline cursor-pointer"
+                      >
+                        Show {getLanguageMeta(translation.lang).name}
+                      </button>
+                    )}
+                  </div>
                 </div>
 
                 {/* Action buttons: Bookmark, Share / Copy, Delete */}
@@ -493,6 +528,11 @@ export function PostDetailClient() {
                   )}
                 </div>
               </div>
+              {translateError && (
+                <p className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+                  {translateError}
+                </p>
+              )}
             </div>
 
             {/* Quovra AI Streaming Answer */}
@@ -567,22 +607,9 @@ export function PostDetailClient() {
             </section>
 
             {/* Post Reply */}
-            <section className="rounded-2xl border border-zinc-200 bg-white p-5 space-y-3 shadow-sm">
-              <div className="flex items-center justify-between gap-2">
-                <h3 className="text-sm font-semibold text-zinc-900">Add a reply</h3>
-                <span
-                  className={`text-[11px] tabular-nums ${
-                    answerBody.length >= LIMITS.maxReplyChars
-                      ? "font-semibold text-red-600"
-                      : answerBody.length >= Math.floor(LIMITS.maxReplyChars * 0.9)
-                        ? "font-medium text-amber-600"
-                        : "text-slate-400"
-                  }`}
-                >
-                  {answerBody.length.toLocaleString()}/{LIMITS.maxReplyChars.toLocaleString()}
-                </span>
-              </div>
-              <form onSubmit={handlePostAnswer} className="space-y-3">
+            <section className="space-y-2.5">
+              <h3 className="text-sm font-bold text-slate-900">Add a reply</h3>
+              <form onSubmit={handlePostAnswer} className="space-y-2.5">
                 <SmartTextarea
                   rows={4}
                   value={answerBody}
@@ -592,6 +619,15 @@ export function PostDetailClient() {
                   assistAction="polish_reply"
                   contextTitle={question.questionTitle}
                   contextTopics={question.questionTags}
+                  footerRight={
+                    <button
+                      type="submit"
+                      disabled={submitting || !answerBody.trim()}
+                      className="inline-flex items-center rounded-full bg-qovra px-4 py-1.5 text-xs font-semibold text-white shadow-xs hover:brightness-110 disabled:opacity-50 transition cursor-pointer"
+                    >
+                      {submitting ? "Posting…" : "Post Reply"}
+                    </button>
+                  }
                 />
 
                 {replyError && (
@@ -599,14 +635,6 @@ export function PostDetailClient() {
                     {replyError}
                   </p>
                 )}
-
-                <button
-                  type="submit"
-                  disabled={submitting}
-                  className="rounded-full bg-qovra px-5 py-2 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-50 transition cursor-pointer"
-                >
-                  {submitting ? "Posting..." : "Post Reply"}
-                </button>
               </form>
             </section>
           </>

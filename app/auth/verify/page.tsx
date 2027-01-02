@@ -88,8 +88,11 @@ export default function VerifyEmailPage() {
   return (
     <Suspense
       fallback={
-        <main className="mx-auto flex min-h-screen max-w-md items-center justify-center px-4 text-sm text-slate-500">
-          Verifying email...
+        <main className="mx-auto flex min-h-screen max-w-md items-center justify-center px-4">
+          <div className="w-full rounded-3xl border border-slate-200/80 bg-white/95 p-8 shadow-sm text-center space-y-3">
+            <div className="mx-auto h-6 w-6 animate-spin rounded-full border-2 border-indigo-200 border-t-indigo-600" />
+            <p className="text-xs text-slate-500">Verifying email...</p>
+          </div>
         </main>
       }
     >

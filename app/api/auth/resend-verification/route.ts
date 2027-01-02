@@ -43,10 +43,11 @@ export async function POST(request: Request) {
       if (!emailResult.sent && !emailResult.skipped) {
         return NextResponse.json(
           {
-            message:
-              "Could not deliver the verification email right now. Please try again later or contact support.",
+            message: emailResult.quotaExceeded
+              ? "Our email sending limit has been reached temporarily, so verification codes can't be sent right now. Please try again later."
+              : "Could not deliver the verification email right now. Please try again later or contact support.",
           },
-          { status: 502 }
+          { status: emailResult.quotaExceeded ? 429 : 502 }
         );
       }
     }

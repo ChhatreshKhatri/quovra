@@ -3,8 +3,10 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useSearchParams } from "next/navigation";
+import { Sparkles } from "lucide-react";
 import type { QuestionItem } from "@/types";
 import { PostCard } from "./PostCard";
+import { FeedSkeleton } from "./Skeletons";
 import { RightRail } from "./RightRail";
 import { FeedFooter } from "./FeedFooter";
 import { POST_TYPES, type PostType } from "@/lib/postTypes";
@@ -12,6 +14,7 @@ import { getPostUrl } from "@/lib/slug";
 import { STARTER_TOPICS } from "@/lib/constants";
 import { useLiveRefresh } from "@/lib/useLiveRefresh";
 import { useInfiniteScroll } from "@/lib/useInfiniteScroll";
+import { getCached, setCached } from "@/lib/clientCache";
 
 type SortMode = "newest" | "votes" | "unanswered" | "discussed";
 
@@ -36,7 +39,7 @@ const getHeroDismissedServer = () => false;
 export function PostsFeed({
   heading,
   showHero = false,
-  showRightRail = false,
+  showRightRail = true,
   defaultTypeFilter = "all",
 }: {
   heading: string;
@@ -48,13 +51,19 @@ export function PostsFeed({
   const initialQuery = searchParams.get("q") ?? "";
   const activeTag = searchParams.get("tag") ?? "";
 
-  const [questions, setQuestions] = useState<QuestionItem[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [questions, setQuestions] = useState<QuestionItem[]>(
+    () => getCached<QuestionItem[]>("questions:list") ?? []
+  );
+  const [loading, setLoading] = useState(
+    () => getCached<QuestionItem[]>("questions:list") === undefined
+  );
   const [error, setError] = useState<string | null>(null);
   const [sort, setSort] = useState<SortMode>("newest");
   const [postTypeFilter, setPostTypeFilter] = useState<"all" | "reading" | PostType>(
     defaultTypeFilter
   );
+  const [selectedTopic, setSelectedTopic] = useState<string>("");
+  const currentTopic = (selectedTopic || activeTag).trim().toLowerCase();
   const heroDismissed = useSyncExternalStore(
     subscribeHero,
     getHeroDismissedClient,
@@ -64,6 +73,17 @@ export function PostsFeed({
   const dismissHero = () => {
     try {
       window.localStorage.setItem(HERO_DISMISSED_KEY, "1");
+      document.documentElement.dataset.heroDismissed = "1";
+    } catch {
+      // ignore storage errors
+    }
+    heroListeners.forEach((cb) => cb());
+  };
+
+  const restoreHero = () => {
+    try {
+      window.localStorage.removeItem(HERO_DISMISSED_KEY);
+      delete document.documentElement.dataset.heroDismissed;
     } catch {
       // ignore storage errors
     }
@@ -75,6 +95,7 @@ export function PostsFeed({
       .then((res) => (res.ok ? res.json() : null))
       .then((data: QuestionItem[] | null) => {
         if (Array.isArray(data)) {
+          setCached("questions:list", data);
           setQuestions(data);
           setError(null);
         }
@@ -95,7 +116,9 @@ export function PostsFeed({
       })
       .then((data: QuestionItem[]) => {
         if (!cancelled) {
-          setQuestions(Array.isArray(data) ? data : []);
+          const list = Array.isArray(data) ? data : [];
+          setCached("questions:list", list);
+          setQuestions(list);
           setError(null);
         }
       })
@@ -128,14 +151,14 @@ export function PostsFeed({
     [trendingTopics]
   );
 
-  // Separate global pins (max 2) on the main Feed, still respecting the Unanswered filter
-  const showPinsSection = showHero && !initialQuery && !activeTag;
+  // Keep Start here visible on Home even when filtering topics (prevents layout shift)
+  const showPinsSection = showHero && !initialQuery;
   const pinnedQuestions = useMemo(() => {
     if (!showPinsSection) return [];
     return questions
       .filter((q) => q.pinned)
       .filter((q) => sort !== "unanswered" || (q.noOfAnswers ?? q.answer?.length ?? 0) === 0)
-      .slice(0, 2);
+      .slice(0, 1);
   }, [questions, showPinsSection, sort]);
 
   const pinnedIds = useMemo(
@@ -145,12 +168,13 @@ export function PostsFeed({
 
   const filtered = useMemo(() => {
     const q = initialQuery.trim().toLowerCase();
-    const tag = activeTag.trim().toLowerCase();
+    const tag = currentTopic;
 
     let list = questions.filter((item) => {
-      if (showPinsSection && pinnedIds.has(item._id)) return false;
+      if (showPinsSection && !tag && pinnedIds.has(item._id)) return false;
       const matchesTag =
-        !tag || item.questionTags.some((t) => t.toLowerCase() === tag);
+        !tag ||
+        (item.questionTags ?? []).some((t) => t.trim().toLowerCase() === tag);
       const matchesQuery =
         !q ||
         item.questionTitle.toLowerCase().includes(q) ||
@@ -183,7 +207,7 @@ export function PostsFeed({
       }
       return new Date(b.askedOn).getTime() - new Date(a.askedOn).getTime();
     });
-  }, [questions, initialQuery, activeTag, sort, postTypeFilter, showPinsSection, pinnedIds]);
+  }, [questions, initialQuery, currentTopic, sort, postTypeFilter, showPinsSection, pinnedIds]);
 
   const totalReplies = useMemo(
     () => filtered.reduce((sum, q) => sum + (q.noOfAnswers ?? q.answer?.length ?? 0), 0),
@@ -195,6 +219,21 @@ export function PostsFeed({
     postTypeFilter !== "all" && postTypeFilter !== "reading"
       ? POST_TYPES.find((p) => p.value === postTypeFilter) ?? null
       : null;
+  const typeTopics = useMemo(() => {
+    if (!activeTypeMeta) return trendingTopics;
+    const counts = new Map<string, number>();
+    for (const q of questions) {
+      if ((q.postType ?? "question") !== activeTypeMeta.value) continue;
+      for (const raw of q.questionTags ?? []) {
+        const t = raw.trim().toLowerCase();
+        if (t) counts.set(t, (counts.get(t) ?? 0) + 1);
+      }
+    }
+    return Array.from(counts.entries())
+      .map(([name, count]) => ({ name, count }))
+      .sort((a, b) => b.count - a.count);
+  }, [questions, activeTypeMeta, trendingTopics]);
+
   const countLabel = activeTypeMeta
     ? filtered.length === 1
       ? activeTypeMeta.label.toLowerCase()
@@ -211,7 +250,7 @@ export function PostsFeed({
     ? `No ${activeTypeMeta.pluralLabel.toLowerCase()} yet`
     : "No posts yet — start the conversation";
   const emptySubtitle = activeTypeMeta
-    ? `Be the first to share a ${activeTypeMeta.label.toLowerCase()} with the Quovra community.`
+    ? `Be the first to share ${/^[aeiou]/i.test(activeTypeMeta.label) ? "an" : "a"} ${activeTypeMeta.label.toLowerCase()} with the Quovra community.`
     : "Ask a question or publish a post on any topic and get community replies plus instant streaming insights from Quovra AI.";
 
   const { visibleCount, hasMore, loadMore, sentinelRef } = useInfiniteScroll(
@@ -249,7 +288,10 @@ export function PostsFeed({
     <div className="flex min-w-0 flex-1 gap-6">
       <div className="min-w-0 flex-1 space-y-4 sm:space-y-5">
         {showHero && !initialQuery && !activeTag && !heroDismissed && (
-          <section className="relative overflow-hidden rounded-2xl bg-qovra px-4 py-3.5 sm:px-6 sm:py-5 text-white shadow-[0_14px_34px_-16px_rgba(79,70,229,0.5)] ring-1 ring-inset ring-white/15">
+          <section
+            data-quovra-hero
+            className="relative overflow-hidden rounded-2xl bg-qovra px-4 py-3.5 sm:px-6 sm:py-5 text-white shadow-[0_14px_34px_-16px_rgba(79,70,229,0.5)] ring-1 ring-inset ring-white/15"
+          >
             <button
               type="button"
               aria-label="Dismiss welcome banner"
@@ -278,6 +320,25 @@ export function PostsFeed({
           </section>
         )}
 
+        {showHero && !initialQuery && !activeTag && heroDismissed && (
+          <div className="flex items-center justify-between gap-2 rounded-xl border border-indigo-100/90 bg-gradient-to-r from-indigo-50/70 to-cyan-50/40 px-3.5 py-2">
+            <div className="flex min-w-0 items-center gap-2 text-xs font-medium text-slate-700">
+              <Sparkles className="h-3.5 w-3.5 shrink-0 text-indigo-600" aria-hidden="true" />
+              <span className="truncate">
+                <span className="sm:hidden">Welcome to Quovra</span>
+                <span className="hidden sm:inline">Discover. Discuss. Connect.</span>
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={restoreHero}
+              className="shrink-0 rounded-full border border-indigo-200 bg-white px-3 py-1 text-[11px] font-semibold text-indigo-700 shadow-xs hover:bg-indigo-600 hover:border-indigo-600 hover:text-white transition cursor-pointer"
+            >
+              Show banner
+            </button>
+          </div>
+        )}
+
         {/* Separate compact Start Here section for global pinned official guides */}
         {pinnedQuestions.length > 0 && (
           <section className="space-y-2">
@@ -290,7 +351,7 @@ export function PostsFeed({
                 How Quovra works →
               </Link>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 gap-3">
               {pinnedQuestions.map((pin) => (
                 <Link
                   key={pin._id}
@@ -317,35 +378,112 @@ export function PostsFeed({
           </section>
         )}
 
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
+        {(defaultTypeFilter === "all" || defaultTypeFilter === "reading") && (
+          <nav
+            aria-label="Browse by type"
+            className="flex md:hidden items-center gap-4 overflow-x-auto no-scrollbar border-b border-slate-300/70 pr-4"
+          >
+            {isReadingView ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setPostTypeFilter("reading")}
+                  className={`shrink-0 border-b-2 pb-2 text-xs transition cursor-pointer ${
+                    postTypeFilter === "reading"
+                      ? "border-indigo-600 font-bold text-indigo-700"
+                      : "border-transparent font-medium text-slate-700 hover:text-indigo-700"
+                  }`}
+                >
+                  All writing
+                </button>
+                {POST_TYPES.filter((pt) =>
+                  ["blog", "guide", "review", "poem"].includes(pt.value)
+                ).map((pt) => (
+                  <button
+                    key={pt.value}
+                    type="button"
+                    onClick={() => setPostTypeFilter(pt.value)}
+                    className={`shrink-0 border-b-2 pb-2 text-xs transition cursor-pointer ${
+                      postTypeFilter === pt.value
+                        ? "border-indigo-600 font-bold text-indigo-700"
+                        : "border-transparent font-medium text-slate-700 hover:text-indigo-700"
+                    }`}
+                  >
+                    {pt.pluralLabel}
+                  </button>
+                ))}
+              </>
+            ) : (
+              <>
+                <Link
+                  href="/"
+                  className={`shrink-0 border-b-2 pb-2 text-xs transition ${
+                    postTypeFilter === "all"
+                      ? "border-indigo-600 font-bold text-indigo-700"
+                      : "border-transparent font-medium text-slate-700 hover:text-indigo-700"
+                  }`}
+                >
+                  All
+                </Link>
+                {POST_TYPES.map((pt) => {
+                  const hrefMap: Record<PostType, string> = {
+                    question: "/questions",
+                    discussion: "/discussions",
+                    blog: "/articles",
+                    guide: "/guides",
+                    review: "/reviews",
+                    poem: "/creative",
+                  };
+                  return (
+                    <Link
+                      key={pt.value}
+                      href={hrefMap[pt.value]}
+                      className={`shrink-0 border-b-2 pb-2 text-xs transition ${
+                        postTypeFilter === pt.value
+                          ? "border-indigo-600 font-bold text-indigo-700"
+                          : "border-transparent font-medium text-slate-700 hover:text-indigo-700"
+                      }`}
+                    >
+                      {pt.pluralLabel}
+                    </Link>
+                  );
+                })}
+              </>
+            )}
+          </nav>
+        )}
+
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="min-w-0">
             {showHero && !initialQuery && !activeTag && !heroDismissed ? (
-              <h2 className="text-xl font-bold tracking-tight text-slate-900">
+              <h2 className="text-lg sm:text-xl font-bold tracking-tight text-slate-900">
                 Community feed
               </h2>
             ) : (
-              <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900">
+              <h1 className="text-lg sm:text-2xl font-bold tracking-tight text-slate-900">
                 {activeTag ? `#${activeTag}` : heading}
               </h1>
             )}
-            {(!showHero || initialQuery || activeTag || heroDismissed) && (
+            {(!showHero || initialQuery || currentTopic) && (
               <p className="text-xs text-slate-500 mt-0.5">
                 {initialQuery
                   ? `${filtered.length} results for "${initialQuery}"`
-                  : totalReplies > 0
-                    ? `${filtered.length} ${countLabel} · ${totalReplies} ${replyLabel}`
-                    : `${filtered.length} ${countLabel}`}
+                  : currentTopic
+                    ? `${filtered.length} ${countLabel} in #${currentTopic}`
+                    : totalReplies > 0
+                      ? `${filtered.length} ${countLabel} · ${totalReplies} ${replyLabel}`
+                      : `${filtered.length} ${countLabel}`}
               </p>
             )}
           </div>
 
-          <div className="flex max-w-full overflow-x-auto no-scrollbar rounded-full border border-slate-200 bg-white p-0.5 text-xs shadow-xs">
+          <div className="grid w-full grid-cols-3 min-[420px]:flex min-[420px]:w-auto shrink-0 rounded-full border border-slate-200 bg-white p-0.5 text-[11px] sm:text-xs shadow-xs">
             {sortTabs.map((tab) => (
               <button
                 key={tab.id}
                 type="button"
                 onClick={() => setSort(tab.id)}
-                className={`shrink-0 whitespace-nowrap rounded-full px-3 py-1 font-medium transition cursor-pointer ${
+                className={`shrink-0 whitespace-nowrap rounded-full px-2.5 sm:px-3 py-1 text-center font-medium transition cursor-pointer ${
                   activeSort === tab.id
                     ? "bg-qovra text-white shadow-xs"
                     : "text-slate-600 hover:bg-indigo-50/70 hover:text-indigo-700"
@@ -357,100 +495,43 @@ export function PostsFeed({
           </div>
         </div>
 
-        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar scroll-fade-r pr-6 md:pr-0 pb-1">
-          {isReadingView ? (
-            <>
-              <button
-                type="button"
-                onClick={() => setPostTypeFilter("reading")}
-                className={`shrink-0 rounded-full px-3 py-1 text-xs font-medium transition cursor-pointer ${
-                  postTypeFilter === "reading"
-                    ? "bg-qovra text-white shadow-xs"
-                    : "border border-slate-200 bg-white text-slate-600 hover:border-indigo-200 hover:text-indigo-700"
-                }`}
-              >
-                All writing
-              </button>
-              {POST_TYPES.filter((pt) => ["blog", "guide", "review", "poem"].includes(pt.value)).map(
-                (pt) => (
-                  <button
-                    key={pt.value}
-                    type="button"
-                    onClick={() => setPostTypeFilter(pt.value)}
-                    className={`shrink-0 rounded-full px-3 py-1 text-xs font-medium transition cursor-pointer ${
-                      postTypeFilter === pt.value
-                        ? "bg-qovra text-white shadow-xs"
-                        : "border border-slate-200 bg-white text-slate-600 hover:border-indigo-200 hover:text-indigo-700"
-                    }`}
-                  >
-                    {pt.pluralLabel}
-                  </button>
-                )
-              )}
-            </>
-          ) : (
-            <>
-              <button
-                type="button"
-                onClick={() => setPostTypeFilter("all")}
-                className={`shrink-0 rounded-full px-3 py-1 text-xs font-medium transition cursor-pointer ${
-                  postTypeFilter === "all"
-                    ? "bg-qovra text-white shadow-xs"
-                    : "border border-slate-200 bg-white text-slate-600 hover:border-indigo-200 hover:text-indigo-700"
-                }`}
-              >
-                All types
-              </button>
-              {POST_TYPES.map((pt) => (
-                <button
-                  key={pt.value}
-                  type="button"
-                  onClick={() => setPostTypeFilter(pt.value)}
-                  className={`shrink-0 rounded-full px-3 py-1 text-xs font-medium transition cursor-pointer ${
-                    postTypeFilter === pt.value
-                      ? "bg-qovra text-white shadow-xs"
-                      : "border border-slate-200 bg-white text-slate-600 hover:border-indigo-200 hover:text-indigo-700"
-                  }`}
-                >
-                  {pt.pluralLabel}
-                </button>
-              ))}
-            </>
-          )}
-        </div>
-
         {topTopics.length > 0 && (
-          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar scroll-fade-r pr-6 md:pr-0 pb-1">
-            <Link
-              href="/questions"
-              className={`shrink-0 rounded-full px-3 py-1 text-xs font-medium transition ${
-                !activeTag
+          <div className="flex items-center gap-1 overflow-x-auto no-scrollbar scroll-fade-r pr-6 md:pr-0 pb-0.5 -mt-1.5 sm:mt-0">
+            <button
+              type="button"
+              onClick={() => setSelectedTopic("")}
+              className={`shrink-0 rounded-full px-2.5 sm:px-3 py-1 text-[11px] sm:text-xs font-medium transition cursor-pointer ${
+                !currentTopic
                   ? "bg-slate-900 text-white shadow-xs"
-                  : "border border-slate-200 bg-white text-slate-600 hover:border-slate-400 hover:text-slate-900"
+                  : "sm:border sm:border-slate-200 sm:bg-white text-slate-600 hover:bg-slate-200/60 sm:hover:border-slate-400 hover:text-slate-900"
               }`}
             >
               All
-            </Link>
+            </button>
             {topTopics.map((topic) => (
-              <Link
+              <button
                 key={topic}
-                href={`/questions?tag=${encodeURIComponent(topic)}`}
-                className={`shrink-0 rounded-full px-3 py-1 text-xs font-medium transition ${
-                  activeTag.toLowerCase() === topic
+                type="button"
+                onClick={() =>
+                  setSelectedTopic((prev) => (prev === topic ? "" : topic))
+                }
+                className={`shrink-0 rounded-full px-2.5 sm:px-3 py-1 text-[11px] sm:text-xs font-medium transition cursor-pointer ${
+                  currentTopic === topic
                     ? "bg-slate-900 text-white shadow-xs"
-                    : "border border-slate-200 bg-white text-slate-600 hover:border-slate-400 hover:text-slate-900"
+                    : "sm:border sm:border-slate-200 sm:bg-white text-slate-600 hover:bg-slate-200/60 sm:hover:border-slate-400 hover:text-slate-900"
                 }`}
               >
                 #{topic}
-              </Link>
+              </button>
             ))}
-            {activeTag && (
-              <Link
-                href="/questions"
-                className="shrink-0 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-600 hover:bg-slate-100 transition"
+            {currentTopic && (
+              <button
+                type="button"
+                onClick={() => setSelectedTopic("")}
+                className="shrink-0 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-600 hover:bg-slate-100 transition cursor-pointer"
               >
                 × Clear
-              </Link>
+              </button>
             )}
             <Link
               href="/topics"
@@ -462,14 +543,7 @@ export function PostsFeed({
         )}
 
         {loading ? (
-          <div className="space-y-3">
-            {[1, 2, 3].map((n) => (
-              <div
-                key={n}
-                className="h-32 animate-pulse rounded-2xl border border-slate-200/60 bg-white p-5"
-              />
-            ))}
-          </div>
+          <FeedSkeleton count={3} />
         ) : error ? (
           <div className="rounded-2xl border border-red-200 bg-red-50 p-6 text-center text-sm text-red-700">
             {error}
@@ -519,7 +593,14 @@ export function PostsFeed({
         )}
       </div>
 
-      {showRightRail && <RightRail topics={trendingTopics} />}
+      {showRightRail && (
+        <RightRail
+          topics={activeTypeMeta ? typeTopics : trendingTopics}
+          typeMeta={activeTypeMeta}
+          postCount={filtered.length}
+          replyCount={totalReplies}
+        />
+      )}
     </div>
   );
 }

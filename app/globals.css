@@ -19,6 +19,11 @@ html {
   scrollbar-gutter: stable;
 }
 
+/* Hide dismissed welcome banner before React hydrates (zero flash on refresh) */
+html[data-hero-dismissed="1"] [data-quovra-hero] {
+  display: none;
+}
+
 body {
   background-color: var(--background);
   background-image:

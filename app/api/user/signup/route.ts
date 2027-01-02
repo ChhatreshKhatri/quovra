@@ -116,7 +116,19 @@ export async function POST(request: Request) {
       emailVerifyExpires: new Date(Date.now() + 15 * 60 * 1000), // 15 minutes
     });
 
-    await sendVerificationOtpEmail(email, name, otp);
+    const emailResult = await sendVerificationOtpEmail(email, name, otp);
+    if (!emailResult.sent && !emailResult.skipped) {
+      return NextResponse.json(
+        {
+          email,
+          username,
+          message: emailResult.quotaExceeded
+            ? "Our email sending limit has been reached temporarily, so we couldn't send your verification code right now. Your account is reserved — please try again later."
+            : "Your account was created, but we couldn't deliver the verification code right now. Please try signing in later to resend it.",
+        },
+        { status: emailResult.quotaExceeded ? 429 : 502 }
+      );
+    }
 
     return NextResponse.json(
       {

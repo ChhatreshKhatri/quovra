@@ -4,17 +4,23 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ArrowRight, Check, Plus, Search } from "lucide-react";
 import { useAuth } from "@/components/AuthProvider";
+import { TopicCardSkeleton } from "@/components/Skeletons";
 import { formatCompact } from "@/lib/format";
 import { getTopicMeta } from "@/lib/topics";
 import { useLiveRefresh } from "@/lib/useLiveRefresh";
+import { getCached, setCached } from "@/lib/clientCache";
 import type { QuestionItem } from "@/types";
 
 export default function TopicsPage() {
   const { session, updateUser } = useAuth();
-  const [questions, setQuestions] = useState<QuestionItem[]>([]);
+  const [questions, setQuestions] = useState<QuestionItem[]>(
+    () => getCached<QuestionItem[]>("questions:list") ?? []
+  );
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState<"popular" | "alpha">("popular");
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(
+    () => getCached<QuestionItem[]>("questions:list") === undefined
+  );
   const [followBusy, setFollowBusy] = useState<string | null>(null);
 
   const toggleFollow = async (e: React.MouseEvent, slug: string) => {
@@ -44,7 +50,10 @@ export default function TopicsPage() {
     fetch("/api/questions/get", { cache: "no-store" })
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
-        if (Array.isArray(data)) setQuestions(data);
+        if (Array.isArray(data)) {
+          setCached("questions:list", data);
+          setQuestions(data);
+        }
       })
       .catch(() => {});
   }, []);
@@ -54,7 +63,11 @@ export default function TopicsPage() {
   useEffect(() => {
     fetch("/api/questions/get", { cache: "no-store" })
       .then((res) => res.json())
-      .then((data) => setQuestions(Array.isArray(data) ? data : []))
+      .then((data) => {
+        const list = Array.isArray(data) ? data : [];
+        setCached("questions:list", list);
+        setQuestions(list);
+      })
       .finally(() => setLoading(false));
   }, []);
 
@@ -145,10 +158,7 @@ export default function TopicsPage() {
         {loading ? (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
             {[1, 2, 3, 4, 5, 6].map((n) => (
-              <div
-                key={n}
-                className="h-32 animate-pulse rounded-2xl border border-slate-200 bg-white"
-              />
+              <TopicCardSkeleton key={n} />
             ))}
           </div>
         ) : topics.length === 0 ? (

@@ -4,23 +4,32 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ArrowRight, BookOpen, Flame, Sparkles } from "lucide-react";
 import { PostCard } from "@/components/PostCard";
+import { FeedSkeleton, TopicCardSkeleton } from "@/components/Skeletons";
 import { FeedFooter } from "@/components/FeedFooter";
 import { getTopicMeta } from "@/lib/topics";
 import { getPostUrl } from "@/lib/slug";
 import { formatCompact } from "@/lib/format";
 import { useLiveRefresh } from "@/lib/useLiveRefresh";
 import { useInfiniteScroll } from "@/lib/useInfiniteScroll";
+import { getCached, setCached } from "@/lib/clientCache";
 import type { QuestionItem } from "@/types";
 
 export default function ExplorePage() {
-  const [posts, setPosts] = useState<QuestionItem[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [posts, setPosts] = useState<QuestionItem[]>(
+    () => getCached<QuestionItem[]>("questions:list") ?? []
+  );
+  const [loading, setLoading] = useState(
+    () => getCached<QuestionItem[]>("questions:list") === undefined
+  );
 
   const loadPosts = useCallback(() => {
     fetch("/api/questions/get", { cache: "no-store" })
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
-        if (Array.isArray(data)) setPosts(data);
+        if (Array.isArray(data)) {
+          setCached("questions:list", data);
+          setPosts(data);
+        }
       })
       .catch(() => {})
       .finally(() => setLoading(false));
@@ -102,13 +111,13 @@ export default function ExplorePage() {
       </div>
 
       {loading ? (
-        <div className="space-y-4">
+        <div className="space-y-6">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
             {[1, 2, 3].map((i) => (
-              <div key={i} className="h-24 animate-pulse rounded-2xl border border-slate-200 bg-white" />
+              <TopicCardSkeleton key={i} />
             ))}
           </div>
-          <div className="h-40 animate-pulse rounded-2xl border border-slate-200 bg-white" />
+          <FeedSkeleton count={2} />
         </div>
       ) : (
         <>

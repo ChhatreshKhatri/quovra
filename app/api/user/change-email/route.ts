@@ -3,6 +3,7 @@ import { connectDB } from "@/lib/db";
 import { getAuthUserId, signToken, toPublicUser } from "@/lib/auth";
 import { checkRateLimit } from "@/lib/rateLimit";
 import { moderateContent } from "@/lib/moderation";
+import { LIMITS } from "@/lib/constants";
 import { createOtpCode, hashToken, sendEmailChangeOtpEmail } from "@/lib/email";
 import { User } from "@/lib/models/User";
 import { toApiErrorResponse } from "@/lib/apiError";
@@ -34,9 +35,22 @@ export async function POST(request: Request) {
     }
 
     await connectDB();
-    const user = await User.findById(userId).select("name email").lean();
+    const user = await User.findById(userId).select("name email emailChangedAt").lean();
     if (!user) {
       return NextResponse.json({ message: "Account not found." }, { status: 404 });
+    }
+    if (user.emailChangedAt) {
+      const cooldownMs = LIMITS.emailChangeCooldownDays * 24 * 60 * 60 * 1000;
+      const elapsed = Date.now() - new Date(user.emailChangedAt).getTime();
+      if (elapsed < cooldownMs) {
+        const daysLeft = Math.max(1, Math.ceil((cooldownMs - elapsed) / (24 * 60 * 60 * 1000)));
+        return NextResponse.json(
+          {
+            message: `You can change your email once every ${LIMITS.emailChangeCooldownDays} days. Try again in ${daysLeft} ${daysLeft === 1 ? "day" : "days"}.`,
+          },
+          { status: 429 }
+        );
+      }
     }
     if (user.email === newEmail) {
       return NextResponse.json(
@@ -73,9 +87,14 @@ export async function POST(request: Request) {
       sendEmailChangeOtpEmail(newEmail, user.name, newCode.otp, "new", newEmail),
     ]);
     if ((!oldRes.sent && !oldRes.skipped) || (!newRes.sent && !newRes.skipped)) {
+      const quotaExceeded = Boolean(oldRes.quotaExceeded || newRes.quotaExceeded);
       return NextResponse.json(
-        { message: "Could not deliver verification codes right now. Please try again later." },
-        { status: 502 }
+        {
+          message: quotaExceeded
+            ? "Our email sending limit has been reached temporarily, so email updates aren't available right now. Please try again later."
+            : "Could not deliver verification codes right now. Please try again later.",
+        },
+        { status: quotaExceeded ? 429 : 502 }
       );
     }
 
@@ -153,6 +172,7 @@ export async function PATCH(request: Request) {
 
     user.email = user.pendingEmail;
     user.emailVerified = true;
+    user.emailChangedAt = new Date();
     user.pendingEmail = null;
     user.pendingEmailOldOtpHash = null;
     user.pendingEmailNewOtpHash = null;

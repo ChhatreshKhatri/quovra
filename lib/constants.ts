@@ -39,6 +39,7 @@ export const LIMITS = {
   maxReplyChars: 5_000,
   maxTopicChars: 40,
   maxSlugChars: 70,
+  emailChangeCooldownDays: 30,
   minTitlePolishChars: 5,
   minBodyPolishChars: 15,
 } as const;

@@ -26,34 +26,6 @@ const STARTER_TOPICS = [
   "career-growth",
 ];
 
-function renderPreview(text: string) {
-  if (!text.trim()) {
-    return <p className="text-sm text-slate-400">Nothing to preview yet.</p>;
-  }
-  const parts = text.split(/(```[\s\S]*?```)/g);
-  return parts.map((part, i) => {
-    if (part.startsWith("```") && part.endsWith("```")) {
-      const lines = part.slice(3, -3).split("\n");
-      const firstLine = lines[0]?.trim() ?? "";
-      const hasLang = /^[a-zA-Z0-9+#-]+$/.test(firstLine);
-      const code = (hasLang ? lines.slice(1) : lines).join("\n").trim();
-      return (
-        <pre
-          key={i}
-          className="my-2 overflow-x-auto rounded-xl bg-slate-950 p-3 text-xs font-mono text-slate-100"
-        >
-          <code>{code}</code>
-        </pre>
-      );
-    }
-    return (
-      <span key={i} className="whitespace-pre-wrap text-sm leading-relaxed text-slate-800">
-        {part}
-      </span>
-    );
-  });
-}
-
 function AskQuestionContent() {
   const { session, ready } = useAuth();
   const router = useRouter();
@@ -70,7 +42,6 @@ function AskQuestionContent() {
   const [body, setBody] = useState("");
   const [selectedTopics, setSelectedTopics] = useState<string[]>([]);
   const [topicQuery, setTopicQuery] = useState("");
-  const [editorTab, setEditorTab] = useState<"write" | "preview">("write");
   const [draftSaved, setDraftSaved] = useState(false);
 
   const postTypeMeta = getPostTypeMeta(postType);
@@ -482,57 +453,21 @@ function AskQuestionContent() {
                 {body.length.toLocaleString()}/{LIMITS.maxBodyChars.toLocaleString()}
               </span>
             </div>
-            <div className="overflow-hidden rounded-xl border border-slate-200 bg-white focus-within:border-indigo-500 focus-within:ring-4 focus-within:ring-indigo-500/10 transition">
-              <div className="flex items-center justify-between border-b border-slate-100 bg-slate-50/70 px-3 py-1.5">
-                <div className="flex items-center gap-1">
-                  <button
-                    type="button"
-                    onClick={() => setEditorTab("write")}
-                    className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition cursor-pointer ${
-                      editorTab === "write"
-                        ? "bg-white text-indigo-700 shadow-xs"
-                        : "text-slate-600 hover:text-slate-900"
-                    }`}
-                  >
-                    Write
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setEditorTab("preview")}
-                    className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition cursor-pointer ${
-                      editorTab === "preview"
-                        ? "bg-white text-indigo-700 shadow-xs"
-                        : "text-slate-600 hover:text-slate-900"
-                    }`}
-                  >
-                    Preview
-                  </button>
-                </div>
-                <span className="text-[11px] text-slate-400">Markdown supported</span>
-              </div>
-
-              {editorTab === "write" ? (
-                <div className="p-2">
-                  <SmartTextarea
-                    id="body"
-                    rows={7}
-                    value={body}
-                    maxLength={LIMITS.maxBodyChars}
-                    onChange={(next) => {
-                      setBody(next);
-                      setDraftSaved(false);
-                    }}
-                    placeholder={postTypeMeta.bodyPlaceholder}
-                    assistAction="improve_clarity"
-                    contextTitle={title}
-                    contextTopics={selectedTopics}
-                    className="resize-y border-0 bg-white focus:ring-0"
-                  />
-                </div>
-              ) : (
-                <div className="min-h-[168px] px-3.5 py-3">{renderPreview(body)}</div>
-              )}
-            </div>
+            <SmartTextarea
+              id="body"
+              rows={7}
+              value={body}
+              maxLength={LIMITS.maxBodyChars}
+              onChange={(next) => {
+                setBody(next);
+                setDraftSaved(false);
+              }}
+              placeholder={postTypeMeta.bodyPlaceholder}
+              assistAction="improve_clarity"
+              contextTitle={title}
+              contextTopics={selectedTopics}
+              showCount={false}
+            />
           </div>
 
           {/* Searchable topic selector with removable chips */}
@@ -710,8 +645,11 @@ export default function AskQuestionPage() {
   return (
     <Suspense
       fallback={
-        <div className="min-w-0 flex-1 py-12 text-sm text-slate-500">
-          Loading editor...
+        <div className="min-w-0 flex-1 space-y-4 animate-pulse">
+          <div className="h-8 w-48 rounded-lg bg-slate-200" />
+          <div className="h-12 w-full rounded-xl bg-white border border-slate-200" />
+          <div className="h-44 w-full rounded-xl bg-white border border-slate-200" />
+          <div className="h-12 w-full rounded-xl bg-white border border-slate-200" />
         </div>
       }
     >
