@@ -11,6 +11,11 @@ export function createOneTimeToken(): { raw: string; hash: string } {
   return { raw, hash };
 }
 
+export function createOtpCode(): { otp: string; hash: string } {
+  const otp = String(crypto.randomInt(100000, 1000000));
+  return { otp, hash: hashToken(otp) };
+}
+
 export function hashToken(raw: string): string {
   return crypto.createHash("sha256").update(raw).digest("hex");
 }
@@ -124,6 +129,49 @@ export async function sendEmail({
     console.error("sendEmail error:", err);
     return { sent: false, error: "Network error while sending email." };
   }
+}
+
+export async function sendEmailChangeOtpEmail(
+  to: string,
+  name: string,
+  otp: string,
+  kind: "old" | "new",
+  newEmail: string
+) {
+  const isOld = kind === "old";
+  return sendEmail({
+    to,
+    subject: `${otp} is your Quovra email change code`,
+    html: buildEmailLayout({
+      heading: isOld ? "Confirm email change" : "Verify your new email",
+      body: isOld
+        ? `Hi ${name}, someone requested to change your Quovra email to ${newEmail}. Enter this 6-digit code to approve (expires in 15 minutes): ${otp}`
+        : `Hi ${name}, enter this 6-digit code to confirm ${newEmail} as your new Quovra email (expires in 15 minutes): ${otp}`,
+      ctaLabel: otp,
+      ctaUrl: `${SITE_URL}/`,
+      footer: isOld
+        ? "If you didn't request this change, ignore this email and change your password right away."
+        : "If you didn't request this change, you can safely ignore this email.",
+    }),
+    text: isOld
+      ? `Hi ${name},\n\nSomeone requested to change your Quovra email to ${newEmail}.\nCode for your current email (expires in 15 minutes): ${otp}\n\nIf this wasn't you, ignore this email and change your password.`
+      : `Hi ${name},\n\nCode for your new Quovra email ${newEmail} (expires in 15 minutes): ${otp}\n\nIf this wasn't you, you can ignore this email.`,
+  });
+}
+
+export async function sendVerificationOtpEmail(to: string, name: string, otp: string) {
+  return sendEmail({
+    to,
+    subject: `${otp} is your Quovra verification code`,
+    html: buildEmailLayout({
+      heading: `Verify your email, ${name}`,
+      body: `Enter this 6-digit verification code on Quovra to activate your account (expires in 15 minutes): ${otp}`,
+      ctaLabel: otp,
+      ctaUrl: `${SITE_URL}/auth`,
+      footer: "If you didn't create a Quovra account, you can safely ignore this email.",
+    }),
+    text: `Hi ${name},\n\nYour Quovra verification code is: ${otp}\n\nThis code expires in 15 minutes.\nIf you didn't create a Quovra account, you can safely ignore this email.`,
+  });
 }
 
 export async function sendVerificationEmail(to: string, name: string, rawToken: string) {

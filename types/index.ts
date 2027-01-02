@@ -5,6 +5,7 @@ export interface UserProfile {
   name: string;
   username?: string;
   email?: string;
+  emailVerified?: boolean;
   about?: string;
   tags: string[];
   joinedOn: string;

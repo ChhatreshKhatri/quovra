@@ -75,6 +75,7 @@ export function toPublicUser(
   };
   if (includeEmail && doc.email) {
     user.email = doc.email;
+    user.emailVerified = Boolean(doc.emailVerified);
   }
   return user;
 }

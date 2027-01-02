@@ -18,6 +18,7 @@ import { ThreadSummary } from "@/components/ThreadSummary";
 import { MarkdownText } from "@/components/MarkdownText";
 import { SmartTextarea } from "@/components/SmartTextarea";
 import { useAuth } from "@/components/AuthProvider";
+import { useToast } from "@/components/ToastProvider";
 import { isSaved, subscribeSaved, syncSavedFromServer, toggleSaved } from "@/lib/saved";
 import { LABELS, LIMITS } from "@/lib/constants";
 import { getPostTypeMeta, estimateReadTime } from "@/lib/postTypes";
@@ -31,6 +32,7 @@ export function PostDetailClient() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
   const { session } = useAuth();
+  const { showToast } = useToast();
 
   const [question, setQuestion] = useState<QuestionItem | null>(null);
   const [loading, setLoading] = useState(true);
@@ -109,7 +111,12 @@ export function PostDetailClient() {
       router.push(`/auth?next=${encodeURIComponent(`/questions/${id}`)}`);
       return;
     }
-    setBookmarked(toggleSaved(id, session.result._id, session.token));
+    const nextSaved = toggleSaved(id, session.result._id, session.token);
+    setBookmarked(nextSaved);
+    showToast({
+      message: nextSaved ? "Saved to your account." : "Removed from saved.",
+      variant: nextSaved ? "success" : "info",
+    });
   };
 
   const refreshPost = useCallback(() => {

@@ -55,8 +55,8 @@ const questionSchema = new Schema<IQuestion>({
   rating: { type: Number, min: 1, max: 5 },
   coverImage: { type: String, trim: true },
   answer: { type: [answerSchema], default: [] },
-});
+}, { collection: "posts" });
 
-// Preserves the existing "questions" MongoDB collection name
+// Uses the renamed "posts" MongoDB collection
 export const Question: Model<IQuestion> =
   mongoose.models.Question || mongoose.model<IQuestion>("Question", questionSchema);

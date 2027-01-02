@@ -3,10 +3,11 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
-import { Pencil, X } from "lucide-react";
+import { Eye, EyeOff, Pencil, X } from "lucide-react";
 import { PostCard } from "@/components/PostCard";
 import { SmartTextarea } from "@/components/SmartTextarea";
 import { useAuth } from "@/components/AuthProvider";
+import { useToast } from "@/components/ToastProvider";
 import { getSavedIds, subscribeSaved, syncSavedFromServer } from "@/lib/saved";
 import { LABELS } from "@/lib/constants";
 import { formatTimeAgo } from "@/lib/time";
@@ -14,7 +15,8 @@ import type { QuestionItem, UserProfile } from "@/types";
 
 export default function UserProfilePage() {
   const { id } = useParams<{ id: string }>();
-  const { session, updateUser } = useAuth();
+  const { session, updateUser, login } = useAuth();
+  const { showToast } = useToast();
 
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [questions, setQuestions] = useState<QuestionItem[]>([]);
@@ -50,6 +52,20 @@ export default function UserProfilePage() {
   const [tagQuery, setTagQuery] = useState("");
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [showPasswords, setShowPasswords] = useState(false);
+  const [updatingPassword, setUpdatingPassword] = useState(false);
+  const [passwordError, setPasswordError] = useState<string | null>(null);
+  const [newEmailInput, setNewEmailInput] = useState("");
+  const [pendingEmail, setPendingEmail] = useState<string | null>(null);
+  const [oldEmailOtp, setOldEmailOtp] = useState("");
+  const [newEmailOtp, setNewEmailOtp] = useState("");
+  const [emailBusy, setEmailBusy] = useState(false);
+  const [emailError, setEmailError] = useState<string | null>(null);
+  const [verifyOtp, setVerifyOtp] = useState("");
+  const [verifySent, setVerifySent] = useState(false);
+  const [verifyBusy, setVerifyBusy] = useState(false);
 
   const SUGGESTED_TOPICS = [
     "web-development",
@@ -194,10 +210,197 @@ export default function UserProfilePage() {
       updateUser(updated);
       setTagQuery("");
       setEditSection(null);
+      showToast({ title: "Profile updated", message: "Your changes are saved.", variant: "success" });
     } catch {
       setSaveError("Network error while saving profile.");
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleChangePassword = async () => {
+    if (!session) return;
+    setPasswordError(null);
+    if (!currentPassword || !newPassword) {
+      setPasswordError("Enter both your current and new password.");
+      return;
+    }
+    if (newPassword.length < 8) {
+      setPasswordError("New password must be at least 8 characters long.");
+      return;
+    }
+    setUpdatingPassword(true);
+    try {
+      const res = await fetch("/api/user/change-password", {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${session.token}`,
+        },
+        body: JSON.stringify({ currentPassword, newPassword }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        setPasswordError(data?.message ?? "Could not update password.");
+        return;
+      }
+      if (data?.token && data?.result) {
+        login({ result: data.result, token: data.token });
+      }
+      setCurrentPassword("");
+      setNewPassword("");
+      showToast({
+        title: "Password updated",
+        message: "Other devices will be asked to sign in again.",
+        variant: "success",
+      });
+    } catch {
+      setPasswordError("Network error while updating password.");
+    } finally {
+      setUpdatingPassword(false);
+    }
+  };
+
+  const handleSendVerifyOtp = async () => {
+    if (!session?.result.email) return;
+    setVerifyBusy(true);
+    try {
+      const res = await fetch("/api/auth/resend-verification", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${session.token}`,
+        },
+        body: JSON.stringify({ email: session.result.email }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        showToast({ message: data?.message ?? "Could not send code.", variant: "error" });
+        return;
+      }
+      setVerifySent(true);
+      showToast({
+        title: "Code sent",
+        message: `Check ${session.result.email} for your 6-digit verification code.`,
+        variant: "info",
+      });
+    } catch {
+      showToast({ message: "Network error while sending code.", variant: "error" });
+    } finally {
+      setVerifyBusy(false);
+    }
+  };
+
+  const handleConfirmVerifyOtp = async () => {
+    if (!session?.result.email || !/^\d{6}$/.test(verifyOtp)) return;
+    setVerifyBusy(true);
+    try {
+      const res = await fetch("/api/auth/verify-email", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: session.result.email, otp: verifyOtp }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        showToast({
+          message: data?.message ?? "Invalid or expired code.",
+          variant: "error",
+        });
+        return;
+      }
+      if (data?.token && data?.result) {
+        login({ result: data.result, token: data.token });
+      }
+      setVerifySent(false);
+      setVerifyOtp("");
+      showToast({
+        title: "Email verified",
+        message: "Your email address is now verified.",
+        variant: "success",
+      });
+    } catch {
+      showToast({ message: "Network error while verifying code.", variant: "error" });
+    } finally {
+      setVerifyBusy(false);
+    }
+  };
+
+  const handleRequestEmailChange = async () => {
+    if (!session) return;
+    setEmailError(null);
+    const cleaned = newEmailInput.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleaned)) {
+      setEmailError("Please enter a valid email address.");
+      return;
+    }
+    setEmailBusy(true);
+    try {
+      const res = await fetch("/api/user/change-email", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${session.token}`,
+        },
+        body: JSON.stringify({ newEmail: cleaned }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        setEmailError(data?.message ?? "Could not send verification codes.");
+        return;
+      }
+      setPendingEmail(data?.pendingEmail ?? cleaned);
+      setOldEmailOtp("");
+      setNewEmailOtp("");
+      showToast({
+        title: "Codes sent",
+        message: "Check both your current and new email for 6-digit codes.",
+        variant: "info",
+      });
+    } catch {
+      setEmailError("Network error while sending codes.");
+    } finally {
+      setEmailBusy(false);
+    }
+  };
+
+  const handleConfirmEmailChange = async () => {
+    if (!session) return;
+    setEmailError(null);
+    if (!/^\d{6}$/.test(oldEmailOtp) || !/^\d{6}$/.test(newEmailOtp)) {
+      setEmailError("Enter both 6-digit verification codes.");
+      return;
+    }
+    setEmailBusy(true);
+    try {
+      const res = await fetch("/api/user/change-email", {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${session.token}`,
+        },
+        body: JSON.stringify({ oldOtp: oldEmailOtp, newOtp: newEmailOtp }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        setEmailError(data?.message ?? "Could not verify email change.");
+        return;
+      }
+      if (data?.token && data?.result) {
+        login({ result: data.result, token: data.token });
+      }
+      setPendingEmail(null);
+      setNewEmailInput("");
+      setOldEmailOtp("");
+      setNewEmailOtp("");
+      showToast({
+        title: "Email updated",
+        message: "Other devices will be asked to sign in again.",
+        variant: "success",
+      });
+    } catch {
+      setEmailError("Network error while verifying codes.");
+    } finally {
+      setEmailBusy(false);
     }
   };
 
@@ -286,30 +489,26 @@ export default function UserProfilePage() {
                       </div>
                       <div>
                         <label htmlFor="profile-username" className="block text-sm font-medium text-slate-700 mb-1">
-                          Username <span className="font-normal text-slate-400">· unique @handle</span>
+                          Username <span className="font-normal text-slate-400">· permanent @handle</span>
                         </label>
-                        <div className="flex max-w-md items-center overflow-hidden rounded-xl border border-slate-200 bg-slate-50 focus-within:border-indigo-500 focus-within:bg-white focus-within:ring-2 focus-within:ring-indigo-100">
+                        <div className="flex max-w-md items-center overflow-hidden rounded-xl border border-slate-200 bg-slate-100/80">
                           <span className="pl-3.5 text-sm text-slate-400">@</span>
                           <input
                             id="profile-username"
                             type="text"
-                            maxLength={24}
-                            placeholder="e.g. alex_dev"
-                            value={username}
-                            onChange={(e) =>
-                              setUsername(e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, ""))
-                            }
-                            className="w-full bg-transparent px-1.5 py-2 text-sm outline-none placeholder:text-slate-400"
+                            disabled
+                            value={username || handle}
+                            className="w-full cursor-not-allowed bg-transparent px-1.5 py-2 text-sm text-slate-500 outline-none"
                           />
                         </div>
                         <p className="mt-1 text-[11px] text-slate-400">
-                          3–24 characters: lowercase letters, numbers, or underscores.
+                          Unique handle used for your profile URL — cannot be edited.
                         </p>
                       </div>
                     </div>
                   )}
 
-                  {(editSection === "all" || editSection === "about") && (
+                  {editSection === "about" && (
                     <div>
                       <div className="mb-1 flex items-center justify-between">
                         <label className="block text-sm font-medium text-slate-700">About</label>
@@ -333,7 +532,7 @@ export default function UserProfilePage() {
                     </div>
                   )}
 
-                  {(editSection === "all" || editSection === "topics") && (
+                  {editSection === "topics" && (
                     <div className="space-y-2">
                       <div className="flex items-center justify-between">
                         <label htmlFor="profile-topics" className="text-sm font-medium text-slate-700">
@@ -446,6 +645,206 @@ export default function UserProfilePage() {
                       Cancel
                     </button>
                   </div>
+
+                  {editSection === "all" && (
+                    <div className="space-y-3 border-t border-slate-200/80 pt-4">
+                      <div className="flex flex-wrap items-center justify-between gap-2 max-w-md">
+                        <div>
+                          <h3 className="text-sm font-bold text-slate-900">Email &amp; verification</h3>
+                          <p className="text-xs text-slate-500">
+                            Current: <span className="font-medium text-slate-700">{session?.result.email}</span>{" "}
+                            {session?.result.emailVerified ? (
+                              <span className="ml-1 inline-flex rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 ring-1 ring-inset ring-emerald-200">
+                                Verified
+                              </span>
+                            ) : (
+                              <span className="ml-1 inline-flex rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-700 ring-1 ring-inset ring-amber-200">
+                                Unverified
+                              </span>
+                            )}
+                          </p>
+                        </div>
+                      </div>
+
+                      {session && !session.result.emailVerified && (
+                        <div className="rounded-xl border border-amber-200/80 bg-amber-50/50 p-3 space-y-2.5 max-w-md">
+                          {!verifySent ? (
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <p className="text-xs text-amber-900">
+                                Verify your email address with a 6-digit OTP.
+                              </p>
+                              <button
+                                type="button"
+                                disabled={verifyBusy}
+                                onClick={handleSendVerifyOtp}
+                                className="rounded-full bg-amber-600 px-3.5 py-1 text-xs font-semibold text-white hover:bg-amber-700 disabled:opacity-50 transition cursor-pointer"
+                              >
+                                {verifyBusy ? "Sending..." : "Verify email"}
+                              </button>
+                            </div>
+                          ) : (
+                            <div className="flex flex-wrap items-center gap-2">
+                              <input
+                                type="text"
+                                inputMode="numeric"
+                                maxLength={6}
+                                placeholder="6-digit OTP"
+                                value={verifyOtp}
+                                onChange={(e) =>
+                                  setVerifyOtp(e.target.value.replace(/\D/g, "").slice(0, 6))
+                                }
+                                className="min-w-[120px] flex-1 rounded-xl border border-amber-200 bg-white px-3 py-1.5 text-sm tracking-widest outline-none focus:border-amber-500"
+                              />
+                              <button
+                                type="button"
+                                disabled={verifyBusy || verifyOtp.length !== 6}
+                                onClick={handleConfirmVerifyOtp}
+                                className="rounded-full bg-amber-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-amber-700 disabled:opacity-50 transition cursor-pointer"
+                              >
+                                {verifyBusy ? "Verifying..." : "Confirm"}
+                              </button>
+                              <button
+                                type="button"
+                                disabled={verifyBusy}
+                                onClick={handleSendVerifyOtp}
+                                className="text-xs font-medium text-amber-800 hover:underline cursor-pointer"
+                              >
+                                Resend
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      )}
+
+                      {!pendingEmail ? (
+                        <div className="flex flex-wrap items-center gap-2 max-w-md">
+                          <input
+                            type="email"
+                            placeholder="New email address"
+                            value={newEmailInput}
+                            onChange={(e) => setNewEmailInput(e.target.value)}
+                            className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-sm outline-none focus:border-indigo-500 focus:bg-white focus:ring-2 focus:ring-indigo-100"
+                          />
+                          <button
+                            type="button"
+                            disabled={emailBusy || !newEmailInput.trim()}
+                            onClick={handleRequestEmailChange}
+                            className="rounded-full border border-indigo-200 bg-indigo-50 px-4 py-2 text-xs font-semibold text-indigo-700 hover:bg-indigo-600 hover:text-white disabled:opacity-50 transition cursor-pointer"
+                          >
+                            {emailBusy ? "Sending..." : "Send OTPs"}
+                          </button>
+                        </div>
+                      ) : (
+                        <div className="space-y-2.5 max-w-md">
+                          <p className="text-xs text-indigo-700">
+                            Enter the codes sent to <span className="font-semibold">{session?.result.email}</span> and <span className="font-semibold">{pendingEmail}</span>:
+                          </p>
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                            <input
+                              type="text"
+                              inputMode="numeric"
+                              maxLength={6}
+                              placeholder="Current email OTP"
+                              value={oldEmailOtp}
+                              onChange={(e) =>
+                                setOldEmailOtp(e.target.value.replace(/\D/g, "").slice(0, 6))
+                              }
+                              className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-sm tracking-widest outline-none focus:border-indigo-500 focus:bg-white focus:ring-2 focus:ring-indigo-100"
+                            />
+                            <input
+                              type="text"
+                              inputMode="numeric"
+                              maxLength={6}
+                              placeholder="New email OTP"
+                              value={newEmailOtp}
+                              onChange={(e) =>
+                                setNewEmailOtp(e.target.value.replace(/\D/g, "").slice(0, 6))
+                              }
+                              className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-sm tracking-widest outline-none focus:border-indigo-500 focus:bg-white focus:ring-2 focus:ring-indigo-100"
+                            />
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              disabled={emailBusy || oldEmailOtp.length !== 6 || newEmailOtp.length !== 6}
+                              onClick={handleConfirmEmailChange}
+                              className="rounded-full bg-qovra px-4 py-1.5 text-xs font-semibold text-white hover:brightness-110 disabled:opacity-50 transition cursor-pointer"
+                            >
+                              {emailBusy ? "Verifying..." : "Verify & update email"}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setPendingEmail(null);
+                                setEmailError(null);
+                              }}
+                              className="text-xs text-slate-500 hover:text-slate-800 cursor-pointer"
+                            >
+                              Cancel
+                            </button>
+                          </div>
+                        </div>
+                      )}
+
+                      {emailError && (
+                        <p className="text-xs font-medium text-red-600">{emailError}</p>
+                      )}
+                    </div>
+                  )}
+
+                  {editSection === "all" && (
+                    <div className="space-y-3 border-t border-slate-200/80 pt-4">
+                      <div className="flex items-center justify-between gap-2 max-w-md">
+                        <h3 className="text-sm font-bold text-slate-900">Change password</h3>
+                        <button
+                          type="button"
+                          onClick={() => setShowPasswords((v) => !v)}
+                          className="inline-flex items-center gap-1 text-xs font-medium text-slate-500 hover:text-indigo-700 cursor-pointer"
+                        >
+                          {showPasswords ? (
+                            <>
+                              <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />
+                              <span>Hide</span>
+                            </>
+                          ) : (
+                            <>
+                              <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                              <span>Show</span>
+                            </>
+                          )}
+                        </button>
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-w-md">
+                        <input
+                          type={showPasswords ? "text" : "password"}
+                          autoComplete="current-password"
+                          placeholder="Current password"
+                          value={currentPassword}
+                          onChange={(e) => setCurrentPassword(e.target.value)}
+                          className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-sm outline-none focus:border-indigo-500 focus:bg-white focus:ring-2 focus:ring-indigo-100"
+                        />
+                        <input
+                          type={showPasswords ? "text" : "password"}
+                          autoComplete="new-password"
+                          placeholder="New password (8+ chars)"
+                          value={newPassword}
+                          onChange={(e) => setNewPassword(e.target.value)}
+                          className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-sm outline-none focus:border-indigo-500 focus:bg-white focus:ring-2 focus:ring-indigo-100"
+                        />
+                      </div>
+                      {passwordError && (
+                        <p className="text-xs font-medium text-red-600">{passwordError}</p>
+                      )}
+                      <button
+                        type="button"
+                        disabled={updatingPassword || !currentPassword || !newPassword}
+                        onClick={handleChangePassword}
+                        className="rounded-full border border-indigo-200 bg-indigo-50 px-4 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-600 hover:text-white disabled:opacity-50 transition cursor-pointer"
+                      >
+                        {updatingPassword ? "Updating..." : "Update password"}
+                      </button>
+                    </div>
+                  )}
                 </form>
               ) : (
                 <div className="grid grid-cols-1 gap-4 border-t border-slate-100 pt-5">

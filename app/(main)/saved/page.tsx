@@ -6,6 +6,7 @@ import { Bookmark, Trash2 } from "lucide-react";
 import { PostCard } from "@/components/PostCard";
 import { FeedFooter } from "@/components/FeedFooter";
 import { useAuth } from "@/components/AuthProvider";
+import { useToast } from "@/components/ToastProvider";
 import { clearSaved, subscribeSaved, toggleSaved } from "@/lib/saved";
 import { LABELS, ROUTES } from "@/lib/constants";
 import { useInfiniteScroll } from "@/lib/useInfiniteScroll";
@@ -13,6 +14,7 @@ import type { QuestionItem } from "@/types";
 
 export default function SavedPage() {
   const { session, ready } = useAuth();
+  const { showToast } = useToast();
   const userId = session?.result._id ?? null;
   const token = session?.token ?? null;
 
@@ -58,6 +60,7 @@ export default function SavedPage() {
     if (!userId || !token || !confirm("Remove all saved posts for this account?")) return;
     setSavedQuestions([]);
     clearSaved(userId, token);
+    showToast({ message: "Cleared all saved posts.", variant: "info" });
   };
 
   const { visibleCount, hasMore, loadMore, sentinelRef } = useInfiniteScroll(
@@ -152,6 +155,7 @@ export default function SavedPage() {
                     onClick={() => {
                       setSavedQuestions((prev) => prev.filter((q) => q._id !== question._id));
                       toggleSaved(question._id, userId, token);
+                      showToast({ message: "Removed from saved.", variant: "info" });
                     }}
                     className="inline-flex items-center gap-1 text-xs font-medium text-slate-500 hover:text-red-600 transition cursor-pointer"
                   >

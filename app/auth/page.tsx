@@ -5,9 +5,10 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 import { Eye, EyeOff } from "lucide-react";
 import { useAuth } from "@/components/AuthProvider";
+import { useToast } from "@/components/ToastProvider";
 import { BrandLogo } from "@/components/BrandLogo";
 
-type AuthMode = "signin" | "register" | "forgot";
+type AuthMode = "signin" | "register" | "forgot" | "verify";
 
 function getPasswordStrength(value: string): { label: string; score: number; color: string } {
   let score = 0;
@@ -29,6 +30,7 @@ function getSafeNextUrl(raw: string | null): string {
 
 function AuthPageContent() {
   const { login, session, ready } = useAuth();
+  const { showToast } = useToast();
   const router = useRouter();
   const searchParams = useSearchParams();
 
@@ -48,10 +50,14 @@ function AuthPageContent() {
 
   const [mode, setMode] = useState<AuthMode>(initialMode);
   const [name, setName] = useState("");
+  const [username, setUsername] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [otp, setOtp] = useState("");
+  const [verifyMessage, setVerifyMessage] = useState<string | null>(null);
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [resending, setResending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [forgotMessage, setForgotMessage] = useState<string | null>(null);
 
@@ -62,7 +68,71 @@ function AuthPageContent() {
     setMode(next);
     setError(null);
     setForgotMessage(null);
+    setVerifyMessage(null);
     setShowPassword(false);
+  };
+
+  const handleVerifyOtp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setVerifyMessage(null);
+
+    const code = otp.trim();
+    if (!/^\d{6}$/.test(code)) {
+      setError("Please enter the 6-digit code sent to your email.");
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const res = await fetch("/api/auth/verify-email", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: email.trim().toLowerCase(), otp: code }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data?.message ?? "Invalid or expired verification code.");
+        return;
+      }
+      if (data?.token && data?.result) {
+        showToast({ title: "Email verified", message: "Welcome to Quovra!", variant: "success" });
+        login({ result: data.result, token: data.token });
+        router.push(nextUrl);
+      } else {
+        showToast({ title: "Email verified", message: "You can now sign in.", variant: "success" });
+        switchMode("signin");
+      }
+    } catch {
+      setError("Network error. Please try again.");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleResendOtp = async () => {
+    setError(null);
+    setVerifyMessage(null);
+    setResending(true);
+    try {
+      const res = await fetch("/api/auth/resend-verification", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: email.trim().toLowerCase() }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data?.message ?? "Could not resend code.");
+        return;
+      }
+      const msg = data?.message ?? "A new 6-digit code has been sent.";
+      setVerifyMessage(msg);
+      showToast({ title: "Code sent", message: msg, variant: "info" });
+    } catch {
+      setError("Network error. Please try again.");
+    } finally {
+      setResending(false);
+    }
   };
 
   const handleForgotSubmit = async (e: React.FormEvent) => {
@@ -88,10 +158,11 @@ function AuthPageContent() {
         setError(data?.message ?? "Unable to send reset link.");
         return;
       }
-      setForgotMessage(
+      const msg =
         data?.message ??
-          "If an account exists for that email, we sent a one-time reset link."
-      );
+        "If an account exists for that email, we sent a one-time reset link.";
+      setForgotMessage(msg);
+      showToast({ title: "Check your inbox", message: msg, variant: "info" });
     } catch {
       setError("Network error. Please try again.");
     } finally {
@@ -123,7 +194,12 @@ function AuthPageContent() {
     try {
       const endpoint = isSignup ? "/api/user/signup" : "/api/user/login";
       const payload = isSignup
-        ? { name: trimmedName, email: trimmedEmail, password }
+        ? {
+            name: trimmedName,
+            email: trimmedEmail,
+            password,
+            ...(username.trim() ? { username: username.trim().toLowerCase() } : {}),
+          }
         : { email: trimmedEmail, password };
 
       const res = await fetch(endpoint, {
@@ -132,6 +208,15 @@ function AuthPageContent() {
         body: JSON.stringify(payload),
       });
       const data = await res.json();
+      if (data?.requiresVerification) {
+        const msg = data?.message ?? "We sent a 6-digit verification code to your email.";
+        setEmail(data.email || trimmedEmail);
+        setOtp("");
+        setMode("verify");
+        setVerifyMessage(msg);
+        showToast({ title: "Verify your email", message: msg, variant: "info" });
+        return;
+      }
       if (!res.ok) {
         setError(data?.message ?? "Authentication failed.");
         return;
@@ -201,7 +286,77 @@ function AuthPageContent() {
       {/* Centered Card */}
       <main className="mx-auto my-8 w-full max-w-[420px]">
         <div className="rounded-3xl border border-slate-200/80 bg-white/95 p-7 sm:p-9 shadow-[0_8px_30px_-12px_rgba(15,23,42,0.08)]">
-          {mode === "forgot" ? (
+          {mode === "verify" ? (
+            <form onSubmit={handleVerifyOtp} className="space-y-5" noValidate>
+              <div>
+                <h1 className="text-2xl font-bold tracking-tight text-slate-950">
+                  Verify your email
+                </h1>
+                <p className="mt-1.5 text-sm leading-relaxed text-slate-600">
+                  Enter the 6-digit code we sent to{" "}
+                  <span className="font-semibold text-slate-900">{email}</span>.
+                </p>
+              </div>
+
+              <div>
+                <label
+                  htmlFor="verify-otp"
+                  className="mb-1.5 block text-sm font-semibold text-slate-800"
+                >
+                  Verification code
+                </label>
+                <input
+                  id="verify-otp"
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  maxLength={6}
+                  placeholder="123456"
+                  value={otp}
+                  onChange={(e) => setOtp(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50/80 px-4 py-3 text-center text-lg font-bold tracking-[0.4em] text-slate-900 placeholder:text-slate-300 outline-none focus:border-indigo-500 focus:bg-white focus:ring-2 focus:ring-indigo-100 transition"
+                />
+              </div>
+
+              {error && (
+                <p className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-red-700">
+                  {error}
+                </p>
+              )}
+
+              {verifyMessage && (
+                <p className="rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-medium text-emerald-800">
+                  {verifyMessage}
+                </p>
+              )}
+
+              <button
+                type="submit"
+                disabled={submitting || otp.length !== 6}
+                className="w-full rounded-full bg-qovra py-3 text-sm font-semibold text-white shadow-sm hover:brightness-110 disabled:opacity-60 active:scale-[0.99] transition cursor-pointer"
+              >
+                {submitting ? "Verifying..." : "Verify & Sign in"}
+              </button>
+
+              <div className="flex items-center justify-between text-xs">
+                <button
+                  type="button"
+                  disabled={resending}
+                  onClick={handleResendOtp}
+                  className="font-semibold text-indigo-700 hover:underline disabled:opacity-50 cursor-pointer"
+                >
+                  {resending ? "Sending..." : "Resend code"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => switchMode("signin")}
+                  className="text-slate-500 hover:text-slate-800 cursor-pointer"
+                >
+                  Back to sign in
+                </button>
+              </div>
+            </form>
+          ) : mode === "forgot" ? (
             <form onSubmit={handleForgotSubmit} className="space-y-5" noValidate>
               <div>
                 <h1 className="text-2xl font-bold tracking-tight text-slate-950">
@@ -273,25 +428,54 @@ function AuthPageContent() {
               </div>
 
               {isSignup && (
-                <div>
-                  <label
-                    htmlFor="name"
-                    className="mb-1.5 block text-sm font-semibold text-slate-800"
-                  >
-                    Display name
-                  </label>
-                  <input
-                    id="name"
-                    type="text"
-                    required
-                    autoComplete="name"
-                    placeholder="e.g. Alex Morgan"
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    className="w-full rounded-xl border border-slate-200 bg-slate-50/80 px-4 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 outline-none focus:border-indigo-500 focus:bg-white focus:ring-2 focus:ring-indigo-100 transition"
-                  />
-                  <p className="mt-1.5 text-xs text-slate-500">Shown on your public profile.</p>
-                </div>
+                <>
+                  <div>
+                    <label
+                      htmlFor="name"
+                      className="mb-1.5 block text-sm font-semibold text-slate-800"
+                    >
+                      Display name
+                    </label>
+                    <input
+                      id="name"
+                      type="text"
+                      required
+                      autoComplete="name"
+                      placeholder="e.g. Alex Morgan"
+                      value={name}
+                      onChange={(e) => setName(e.target.value)}
+                      className="w-full rounded-xl border border-slate-200 bg-slate-50/80 px-4 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 outline-none focus:border-indigo-500 focus:bg-white focus:ring-2 focus:ring-indigo-100 transition"
+                    />
+                    <p className="mt-1.5 text-xs text-slate-500">Shown on your public profile.</p>
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="signup-username"
+                      className="mb-1.5 block text-sm font-semibold text-slate-800"
+                    >
+                      Username <span className="font-normal text-slate-400">· Optional</span>
+                    </label>
+                    <div className="flex items-center overflow-hidden rounded-xl border border-slate-200 bg-slate-50/80 focus-within:border-indigo-500 focus-within:bg-white focus-within:ring-2 focus-within:ring-indigo-100 transition">
+                      <span className="pl-4 text-sm text-slate-400">@</span>
+                      <input
+                        id="signup-username"
+                        type="text"
+                        maxLength={24}
+                        autoComplete="username"
+                        placeholder="alex_dev"
+                        value={username}
+                        onChange={(e) =>
+                          setUsername(e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, ""))
+                        }
+                        className="w-full bg-transparent px-1.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 outline-none"
+                      />
+                    </div>
+                    <p className="mt-1 text-xs text-slate-500">
+                      Unique handle — auto-generated from your name if left blank.
+                    </p>
+                  </div>
+                </>
               )}
 
               <div>

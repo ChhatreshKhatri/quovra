@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Inter } from "next/font/google";
 import "./globals.css";
 import { AuthProvider } from "@/components/AuthProvider";
+import { ToastProvider } from "@/components/ToastProvider";
 import { Navbar } from "@/components/Navbar";
 
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || "https://quovra.chhatreshkhatri.com";
@@ -93,10 +94,12 @@ export default function RootLayout({
         />
       </head>
       <body className="min-h-screen overflow-x-clip antialiased text-slate-900 pb-24 md:pb-0">
-        <AuthProvider>
-          <Navbar />
-          {children}
-        </AuthProvider>
+        <ToastProvider>
+          <AuthProvider>
+            <Navbar />
+            {children}
+          </AuthProvider>
+        </ToastProvider>
       </body>
     </html>
   );

@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useContext, useEffect, useState } from "react";
+import { useToast } from "./ToastProvider";
 import type { AuthSession, UserProfile } from "@/types";
 
 interface AuthContextValue {
@@ -28,6 +29,7 @@ function readStoredSession(): AuthSession | null {
 }
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
+  const { showToast } = useToast();
   const [session, setSession] = useState<AuthSession | null>(null);
   const [ready, setReady] = useState(false);
 
@@ -65,6 +67,22 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             const refreshed: AuthSession = { ...stored, result: data.user };
             setSession(refreshed);
             window.localStorage.setItem(STORAGE_KEY, JSON.stringify(refreshed));
+            if (data.user.emailVerified === false) {
+              const flagKey = `quovra-unverified-toast:${data.user._id}`;
+              try {
+                if (!window.sessionStorage.getItem(flagKey)) {
+                  window.sessionStorage.setItem(flagKey, "1");
+                  showToast({
+                    title: "Email not verified",
+                    message: "Verify your email from Edit profile to keep your account secure.",
+                    variant: "info",
+                    duration: 6000,
+                  });
+                }
+              } catch {
+                // ignore sessionStorage errors
+              }
+            }
           }
         }
       } catch {
@@ -109,7 +127,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       window.removeEventListener("storage", onStorage);
       channel?.close();
     };
-  }, []);
+  }, [showToast]);
 
   const login = (next: AuthSession) => {
     setSession(next);

@@ -2,45 +2,50 @@ import { NextResponse } from "next/server";
 import { connectDB } from "@/lib/db";
 import { getAuthUserId } from "@/lib/auth";
 import { User } from "@/lib/models/User";
-import { checkRateLimit } from "@/lib/rateLimit";
-import { createOneTimeToken, sendVerificationEmail } from "@/lib/email";
+import { checkRateLimit, getClientIp } from "@/lib/rateLimit";
+import { createOtpCode, sendVerificationOtpEmail } from "@/lib/email";
 import { toApiErrorResponse } from "@/lib/apiError";
 
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
 export async function POST(request: Request) {
-  const userId = getAuthUserId(request);
-  if (!userId) {
-    return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
-  }
-
-  const limit = checkRateLimit(`verify-resend:${userId}`, 3, 60_000);
-  if (!limit.allowed) {
-    return NextResponse.json(
-      { message: `Please wait ${limit.retryAfterSec}s before requesting another link.` },
-      { status: 429, headers: { "Retry-After": String(limit.retryAfterSec) } }
-    );
-  }
-
   try {
+    const body = await request.json().catch(() => ({}));
+    const rawEmail = typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
+    const authUserId = getAuthUserId(request);
+    const ip = getClientIp(request);
+
+    const limitKey = authUserId ? `verify-resend:${authUserId}` : `verify-resend:${ip}:${rawEmail}`;
+    const limit = checkRateLimit(limitKey, 3, 60_000);
+    if (!limit.allowed) {
+      return NextResponse.json(
+        { message: `Please wait ${limit.retryAfterSec}s before requesting another code.` },
+        { status: 429, headers: { "Retry-After": String(limit.retryAfterSec) } }
+      );
+    }
+
     await connectDB();
-    const user = await User.findById(userId).select("name email emailVerified").lean();
-    if (!user) {
-      return NextResponse.json({ message: "User not found." }, { status: 404 });
-    }
-    if (user.emailVerified) {
-      return NextResponse.json({ message: "Your email is already verified." });
+    const user = authUserId
+      ? await User.findById(authUserId).select("name email emailVerified").lean()
+      : EMAIL_RE.test(rawEmail)
+        ? await User.findOne({ email: rawEmail }).select("name email emailVerified").lean()
+        : null;
+
+    if (user && !user.emailVerified) {
+      const { otp, hash } = createOtpCode();
+      await User.findByIdAndUpdate(user._id, {
+        $set: {
+          emailVerifyTokenHash: hash,
+          emailVerifyExpires: new Date(Date.now() + 15 * 60 * 1000),
+        },
+      });
+      await sendVerificationOtpEmail(user.email, user.name, otp);
     }
 
-    const { raw, hash } = createOneTimeToken();
-    await User.findByIdAndUpdate(userId, {
-      $set: {
-        emailVerifyTokenHash: hash,
-        emailVerifyExpires: new Date(Date.now() + 24 * 60 * 60 * 1000), // 24 hours
-      },
+    return NextResponse.json({
+      message: "If an unverified account exists for that email, we sent a new 6-digit code.",
     });
-
-    await sendVerificationEmail(user.email, user.name, raw);
-    return NextResponse.json({ message: "Verification link sent! Check your inbox." });
   } catch (error) {
-    return toApiErrorResponse(error, "Unable to send verification email.", "resendVerify error");
+    return toApiErrorResponse(error, "Unable to send verification code.", "resendVerify error");
   }
 }

@@ -1,14 +1,36 @@
 import { NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
 import { connectDB } from "@/lib/db";
-import { signToken, toPublicUser } from "@/lib/auth";
 import { User } from "@/lib/models/User";
 import { checkRateLimit, getClientIp } from "@/lib/rateLimit";
 import { moderateContent } from "@/lib/moderation";
-import { createOneTimeToken, sendVerificationEmail } from "@/lib/email";
+import { createOtpCode, sendVerificationOtpEmail } from "@/lib/email";
 import { toApiErrorResponse } from "@/lib/apiError";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const USERNAME_RE = /^[a-z0-9_]{3,24}$/;
+
+async function generateUniqueUsername(displayName: string): Promise<string> {
+  const base = displayName
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "")
+    .slice(0, 18);
+  const root = base.length >= 3 ? base : `member_${base || "user"}`.slice(0, 18);
+
+  if (!(await User.exists({ username: root }))) {
+    return root;
+  }
+
+  for (let i = 0; i < 10; i++) {
+    const suffix = String(Math.floor(100 + Math.random() * 900));
+    const candidate = `${root.slice(0, 20)}_${suffix}`;
+    if (!(await User.exists({ username: candidate }))) {
+      return candidate;
+    }
+  }
+  return `user_${Date.now().toString(36).slice(-8)}`;
+}
 
 export async function POST(request: Request) {
   try {
@@ -25,10 +47,20 @@ export async function POST(request: Request) {
     const name = String(body?.name ?? "").trim();
     const email = String(body?.email ?? "").trim().toLowerCase();
     const password = String(body?.password ?? "");
+    const rawUsername =
+      typeof body?.username === "string"
+        ? body.username.trim().toLowerCase().replace(/^@+/, "")
+        : "";
 
     if (name.length < 2 || name.length > 60) {
       return NextResponse.json(
         { message: "Display name must be between 2 and 60 characters." },
+        { status: 400 }
+      );
+    }
+    if (rawUsername && !USERNAME_RE.test(rawUsername)) {
+      return NextResponse.json(
+        { message: "Username must be 3–24 characters using lowercase letters, numbers, or underscores." },
         { status: 400 }
       );
     }
@@ -54,37 +86,47 @@ export async function POST(request: Request) {
       );
     }
 
+    const username = rawUsername || (await generateUniqueUsername(name));
+    if (rawUsername && (await User.exists({ username: rawUsername }))) {
+      return NextResponse.json(
+        { message: `Username @${rawUsername} is already taken.` },
+        { status: 409 }
+      );
+    }
+
     const emailLocal = email.split("@")[0] ?? email;
-    const mod = await moderateContent({ "display name": name, email: emailLocal });
+    const mod = await moderateContent({
+      "display name": name,
+      username,
+      email: emailLocal,
+    });
     if (!mod.allowed) {
       return NextResponse.json({ message: mod.reason }, { status: 400 });
     }
 
     const hashedPassword = await bcrypt.hash(password, 12);
-    const { raw: verifyRaw, hash: verifyHash } = createOneTimeToken();
-    const newUser = await User.create({
+    const { otp, hash: otpHash } = createOtpCode();
+    await User.create({
       name,
+      username,
       email,
       password: hashedPassword,
       emailVerified: false,
-      emailVerifyTokenHash: verifyHash,
-      emailVerifyExpires: new Date(Date.now() + 24 * 60 * 60 * 1000),
+      emailVerifyTokenHash: otpHash,
+      emailVerifyExpires: new Date(Date.now() + 15 * 60 * 1000), // 15 minutes
     });
-    // Best-effort verification email — never blocks account creation if provider isn't configured yet
-    void sendVerificationEmail(newUser.email, newUser.name, verifyRaw);
-    const token = signToken({ email: newUser.email, id: newUser._id.toString() });
-    const response = NextResponse.json(
-      { result: toPublicUser(newUser, true), token },
+
+    await sendVerificationOtpEmail(email, name, otp);
+
+    return NextResponse.json(
+      {
+        requiresVerification: true,
+        email,
+        username,
+        message: "We sent a 6-digit verification code to your email.",
+      },
       { status: 201 }
     );
-    response.cookies.set("quovra_token", token, {
-      httpOnly: true,
-      sameSite: "lax",
-      secure: process.env.NODE_ENV === "production",
-      path: "/",
-      maxAge: 60 * 60 * 24 * 7,
-    });
-    return response;
   } catch (error) {
     return toApiErrorResponse(
       error,

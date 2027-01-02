@@ -1,7 +1,18 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Mic, MicOff, Sparkles } from "lucide-react";
+import {
+  Bold,
+  Code,
+  Heading2,
+  Italic,
+  Link as LinkIcon,
+  List,
+  Mic,
+  MicOff,
+  Quote,
+  Sparkles,
+} from "lucide-react";
 import { MarkdownText } from "./MarkdownText";
 import { useAuth } from "./AuthProvider";
 
@@ -55,6 +66,24 @@ export function SmartTextarea({
   const [error, setError] = useState<string | null>(null);
   const [suggestion, setSuggestion] = useState<string | null>(null);
   const recognitionRef = useRef<SpeechRecognitionInstance | null>(null);
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+
+  const applyFormat = (before: string, after: string, fallback: string) => {
+    const el = textareaRef.current;
+    if (!el) {
+      onChange(`${value}${before}${fallback}${after}`);
+      return;
+    }
+    const start = el.selectionStart ?? value.length;
+    const end = el.selectionEnd ?? value.length;
+    const selected = value.slice(start, end) || fallback;
+    const next = `${value.slice(0, start)}${before}${selected}${after}${value.slice(end)}`;
+    onChange(next);
+    window.requestAnimationFrame(() => {
+      el.focus();
+      el.setSelectionRange(start + before.length, start + before.length + selected.length);
+    });
+  };
 
   useEffect(() => {
     const win = window as WindowWithSpeech;
@@ -159,7 +188,30 @@ export function SmartTextarea({
   return (
     <div className="space-y-2">
       <div className="overflow-hidden rounded-xl border border-slate-200 bg-white focus-within:border-indigo-500 focus-within:ring-2 focus-within:ring-indigo-100 transition">
+        <div className="flex flex-wrap items-center gap-0.5 border-b border-slate-100 bg-slate-50/70 px-2 py-1">
+          {[
+            { label: "Bold", Icon: Bold, before: "**", after: "**", fallback: "bold text" },
+            { label: "Italic", Icon: Italic, before: "*", after: "*", fallback: "italic text" },
+            { label: "Heading", Icon: Heading2, before: "\n## ", after: "", fallback: "Heading" },
+            { label: "Quote", Icon: Quote, before: "\n> ", after: "", fallback: "Quote" },
+            { label: "List", Icon: List, before: "\n- ", after: "", fallback: "List item" },
+            { label: "Code", Icon: Code, before: "`", after: "`", fallback: "code" },
+            { label: "Link", Icon: LinkIcon, before: "[", after: "](https://)", fallback: "link text" },
+          ].map(({ label, Icon, before, after, fallback }) => (
+            <button
+              key={label}
+              type="button"
+              title={label}
+              aria-label={`Format ${label}`}
+              onClick={() => applyFormat(before, after, fallback)}
+              className="rounded-md p-1.5 text-slate-500 hover:bg-white hover:text-indigo-700 hover:shadow-xs transition cursor-pointer"
+            >
+              <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+          ))}
+        </div>
         <textarea
+          ref={textareaRef}
           id={id}
           rows={rows}
           value={value}

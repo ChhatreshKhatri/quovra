@@ -74,7 +74,13 @@ export async function PATCH(
     }
 
     await connectDB();
-    if (rawUsername) {
+    const existing = await User.findById(id).select("username").lean();
+    if (!existing) {
+      return NextResponse.json({ message: "User not found." }, { status: 404 });
+    }
+    // Username handles are permanent once assigned
+    const shouldSetUsername = Boolean(rawUsername && !existing.username);
+    if (shouldSetUsername) {
       const taken = await User.findOne({ username: rawUsername, _id: { $ne: id } }).select("_id").lean();
       if (taken) {
         return NextResponse.json(
@@ -86,7 +92,7 @@ export async function PATCH(
 
     const updated = await User.findByIdAndUpdate(
       id,
-      { $set: { name, about, tags, ...(rawUsername ? { username: rawUsername } : {}) } },
+      { $set: { name, about, tags, ...(shouldSetUsername ? { username: rawUsername } : {}) } },
       { new: true }
     );
     if (!updated) {

@@ -3,8 +3,8 @@
 import type { ReactNode } from "react";
 
 function renderInline(text: string): ReactNode[] {
-  // Matches **bold**, `inline code`, or [label](https://...)
-  const pattern = /(\*\*[^*]+\*\*|`[^`]+`|\[[^\]]+\]\(https?:\/\/[^\s)]+\))/g;
+  // Matches **bold**, *italic*, `inline code`, or [label](https://...) — pure JSX, zero raw HTML
+  const pattern = /(\*\*[^*]+\*\*|\*[^*\n]+\*|`[^`]+`|\[[^\]]+\]\(https?:\/\/[^\s)]+\))/g;
   const parts = text.split(pattern);
 
   return parts.map((part, i) => {
@@ -13,6 +13,13 @@ function renderInline(text: string): ReactNode[] {
         <strong key={i} className="font-semibold text-slate-900">
           {part.slice(2, -2)}
         </strong>
+      );
+    }
+    if (part.startsWith("*") && part.endsWith("*") && part.length > 2) {
+      return (
+        <em key={i} className="italic text-slate-800">
+          {part.slice(1, -1)}
+        </em>
       );
     }
     if (part.startsWith("`") && part.endsWith("`") && part.length > 2) {
@@ -102,6 +109,20 @@ function renderBlock(block: string, keyPrefix: string): ReactNode[] {
         >
           {trimmed.slice(2, -2)}
         </h4>
+      );
+      return;
+    }
+
+    const quoteMatch = trimmed.match(/^>\s+(.+)$/);
+    if (quoteMatch) {
+      flushList(idx);
+      nodes.push(
+        <blockquote
+          key={`${keyPrefix}-q-${idx}`}
+          className="my-2 border-l-2 border-indigo-300 bg-indigo-50/40 px-3 py-1.5 text-sm italic text-slate-700"
+        >
+          {renderInline(quoteMatch[1])}
+        </blockquote>
       );
       return;
     }

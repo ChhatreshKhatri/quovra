@@ -7,6 +7,7 @@ import { Check, Plus } from "lucide-react";
 import { PostCard } from "@/components/PostCard";
 import { FeedFooter } from "@/components/FeedFooter";
 import { useAuth } from "@/components/AuthProvider";
+import { useToast } from "@/components/ToastProvider";
 import { POST_TYPES, type PostType } from "@/lib/postTypes";
 import { getRelatedTopics, getTopicMeta } from "@/lib/topics";
 import { formatCompact } from "@/lib/format";
@@ -18,6 +19,7 @@ export default function TopicDetailPage() {
   const { slug } = useParams<{ slug: string }>();
   const router = useRouter();
   const { session, updateUser } = useAuth();
+  const { showToast } = useToast();
   const decodedSlug = decodeURIComponent(slug ?? "").trim().toLowerCase();
   const meta = getTopicMeta(decodedSlug);
   const relatedTopics = useMemo(() => getRelatedTopics(decodedSlug), [decodedSlug]);
@@ -42,6 +44,17 @@ export default function TopicDetailPage() {
       const data = await res.json();
       if (res.ok && data?.user) {
         updateUser(data.user);
+        showToast({
+          message: data.following
+            ? `Following ${meta.name}.`
+            : `Unfollowed ${meta.name}.`,
+          variant: data.following ? "success" : "info",
+        });
+      } else if (!res.ok) {
+        showToast({
+          message: data?.message ?? "Could not update topic follow.",
+          variant: "error",
+        });
       }
     } finally {
       setFollowBusy(false);

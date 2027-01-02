@@ -42,6 +42,17 @@ export async function POST(request: Request) {
       return NextResponse.json({ message: "Invalid email or password." }, { status: 401 });
     }
 
+    if (existingUser.emailVerified === false) {
+      return NextResponse.json(
+        {
+          requiresVerification: true,
+          email: existingUser.email,
+          message: "Please verify your email with the 6-digit code before signing in.",
+        },
+        { status: 403 }
+      );
+    }
+
     const token = signToken({ email: existingUser.email, id: existingUser._id.toString() });
     const response = NextResponse.json({ result: toPublicUser(existingUser, true), token });
     response.cookies.set("quovra_token", token, {
