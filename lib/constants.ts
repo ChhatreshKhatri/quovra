@@ -24,7 +24,7 @@ export const LABELS = {
   saved: "Saved",
   savedEmptyTitle: "No saved posts yet",
   savedEmptyHint: "Tap Save on any post to keep it here for later.",
-  savedLocalHint: "Saved posts are stored in this browser for quick reading later.",
+  savedLocalHint: "Saved posts sync across your devices and stay private to your account.",
   saveAction: "Save",
   savedAction: "Saved",
   removeSaved: "Remove from saved",
@@ -33,6 +33,7 @@ export const LABELS = {
 export const LIMITS = {
   maxPostTopics: 5,
   maxProfileTopics: 8,
+  maxSavedPosts: 200,
   maxTitleChars: 180,
   maxBodyChars: 10_000,
   maxReplyChars: 5_000,

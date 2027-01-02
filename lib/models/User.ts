@@ -6,6 +6,7 @@ export interface IUser {
   password: string;
   about?: string;
   tags: string[];
+  savedPosts: string[];
   joinedOn: Date;
 }
 
@@ -15,6 +16,7 @@ const userSchema = new Schema<IUser>({
   password: { type: String, required: true },
   about: { type: String, default: "" },
   tags: { type: [String], default: [] },
+  savedPosts: { type: [String], default: [] },
   joinedOn: { type: Date, default: Date.now },
 });
 

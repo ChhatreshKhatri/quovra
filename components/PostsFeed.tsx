@@ -319,9 +319,15 @@ export function PostsFeed({
 
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="text-xl font-bold tracking-tight text-slate-900">
-              {activeTag ? `#${activeTag}` : showHero && !initialQuery ? "Community feed" : heading}
-            </h2>
+            {showHero && !initialQuery && !activeTag && !heroDismissed ? (
+              <h2 className="text-xl font-bold tracking-tight text-slate-900">
+                Community feed
+              </h2>
+            ) : (
+              <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900">
+                {activeTag ? `#${activeTag}` : heading}
+              </h1>
+            )}
             {(!showHero || initialQuery || activeTag || heroDismissed) && (
               <p className="text-xs text-slate-500 mt-0.5">
                 {initialQuery

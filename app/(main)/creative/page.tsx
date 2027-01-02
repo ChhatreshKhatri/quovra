@@ -10,7 +10,7 @@ export const metadata: Metadata = {
 
 export default function CreativePage() {
   return (
-    <Suspense fallback={<div className="flex-1 text-sm text-zinc-500">Loading...</div>}>
+    <Suspense fallback={<div className="min-w-0 flex-1 space-y-4"><h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900">Creative Writing</h1><div className="h-32 animate-pulse rounded-2xl border border-slate-200 bg-white" /></div>}>
       <PostsFeed heading="Creative Writing" defaultTypeFilter="poem" />
     </Suspense>
   );

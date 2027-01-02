@@ -1,12 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { Check, Plus } from "lucide-react";
 import { PostCard } from "@/components/PostCard";
 import { FeedFooter } from "@/components/FeedFooter";
+import { useAuth } from "@/components/AuthProvider";
 import { POST_TYPES, type PostType } from "@/lib/postTypes";
-import { getTopicMeta } from "@/lib/topics";
+import { getRelatedTopics, getTopicMeta } from "@/lib/topics";
 import { formatCompact } from "@/lib/format";
 import { useLiveRefresh } from "@/lib/useLiveRefresh";
 import { useInfiniteScroll } from "@/lib/useInfiniteScroll";
@@ -14,8 +16,37 @@ import type { QuestionItem } from "@/types";
 
 export default function TopicDetailPage() {
   const { slug } = useParams<{ slug: string }>();
+  const router = useRouter();
+  const { session, updateUser } = useAuth();
   const decodedSlug = decodeURIComponent(slug ?? "").trim().toLowerCase();
   const meta = getTopicMeta(decodedSlug);
+  const relatedTopics = useMemo(() => getRelatedTopics(decodedSlug), [decodedSlug]);
+  const isFollowing = Boolean(session?.result.tags?.includes(decodedSlug));
+  const [followBusy, setFollowBusy] = useState(false);
+
+  const handleToggleFollow = async () => {
+    if (!session) {
+      router.push(`/auth?next=${encodeURIComponent(`/topics/${decodedSlug}`)}`);
+      return;
+    }
+    setFollowBusy(true);
+    try {
+      const res = await fetch("/api/user/topics", {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${session.token}`,
+        },
+        body: JSON.stringify({ slug: decodedSlug }),
+      });
+      const data = await res.json();
+      if (res.ok && data?.user) {
+        updateUser(data.user);
+      }
+    } finally {
+      setFollowBusy(false);
+    }
+  };
 
   const [questions, setQuestions] = useState<QuestionItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -100,13 +131,52 @@ export default function TopicDetailPage() {
                 {contributorCount === 1 ? "contributor" : "contributors"}
               </p>
             </div>
-            <Link
-              href="/ask"
-              className="inline-flex shrink-0 rounded-full bg-qovra px-4 py-2 text-xs font-semibold text-white shadow-xs hover:brightness-110 transition"
-            >
-              + Create post
-            </Link>
+            <div className="flex shrink-0 items-center gap-2">
+              <button
+                type="button"
+                disabled={followBusy}
+                onClick={handleToggleFollow}
+                className={`inline-flex items-center gap-1 rounded-full px-3.5 py-2 text-xs font-semibold transition cursor-pointer disabled:opacity-60 ${
+                  isFollowing
+                    ? "border border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100"
+                    : "border border-slate-200 bg-white text-slate-700 hover:border-indigo-300 hover:text-indigo-700"
+                }`}
+              >
+                {isFollowing ? (
+                  <>
+                    <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Following</span>
+                  </>
+                ) : (
+                  <>
+                    <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Follow</span>
+                  </>
+                )}
+              </button>
+              <Link
+                href="/ask"
+                className="inline-flex shrink-0 rounded-full bg-qovra px-4 py-2 text-xs font-semibold text-white shadow-xs hover:brightness-110 transition"
+              >
+                + Create post
+              </Link>
+            </div>
           </div>
+
+          {relatedTopics.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5 border-t border-slate-100 pt-3">
+              <span className="text-[11px] font-medium text-slate-400 mr-1">Related:</span>
+              {relatedTopics.map((rel) => (
+                <Link
+                  key={rel.slug}
+                  href={`/topics/${encodeURIComponent(rel.slug)}`}
+                  className="rounded-full border border-slate-200 bg-slate-50/70 px-2.5 py-0.5 text-xs font-medium text-slate-600 hover:border-indigo-200 hover:bg-indigo-50 hover:text-indigo-700 transition"
+                >
+                  {rel.name}
+                </Link>
+              ))}
+            </div>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-3">

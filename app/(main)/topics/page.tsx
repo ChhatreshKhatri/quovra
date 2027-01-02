@@ -2,17 +2,43 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ArrowRight, Search } from "lucide-react";
+import { ArrowRight, Check, Plus, Search } from "lucide-react";
+import { useAuth } from "@/components/AuthProvider";
 import { formatCompact } from "@/lib/format";
 import { getTopicMeta } from "@/lib/topics";
 import { useLiveRefresh } from "@/lib/useLiveRefresh";
 import type { QuestionItem } from "@/types";
 
 export default function TopicsPage() {
+  const { session, updateUser } = useAuth();
   const [questions, setQuestions] = useState<QuestionItem[]>([]);
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState<"popular" | "alpha">("popular");
   const [loading, setLoading] = useState(true);
+  const [followBusy, setFollowBusy] = useState<string | null>(null);
+
+  const toggleFollow = async (e: React.MouseEvent, slug: string) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!session) return;
+    setFollowBusy(slug);
+    try {
+      const res = await fetch("/api/user/topics", {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${session.token}`,
+        },
+        body: JSON.stringify({ slug }),
+      });
+      const data = await res.json();
+      if (res.ok && data?.user) {
+        updateUser(data.user);
+      }
+    } finally {
+      setFollowBusy(null);
+    }
+  };
 
   const refreshTopics = useCallback(() => {
     fetch("/api/questions/get", { cache: "no-store" })
@@ -138,9 +164,35 @@ export default function TopicsPage() {
                 className="group flex flex-col justify-between rounded-2xl border border-slate-200/80 bg-white p-5 transition-all duration-200 hover:-translate-y-0.5 hover:border-indigo-300/80 hover:shadow-[0_12px_30px_-14px_rgba(79,70,229,0.24)] space-y-3"
               >
                 <div className="space-y-1.5">
-                  <h2 className="text-base font-bold text-slate-900 group-hover:text-indigo-600 transition">
-                    {topic.name}
-                  </h2>
+                  <div className="flex items-start justify-between gap-2">
+                    <h2 className="text-base font-bold text-slate-900 group-hover:text-indigo-600 transition">
+                      {topic.name}
+                    </h2>
+                    {session && (
+                      <button
+                        type="button"
+                        disabled={followBusy === topic.slug}
+                        onClick={(e) => toggleFollow(e, topic.slug)}
+                        className={`inline-flex shrink-0 items-center gap-0.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold transition cursor-pointer disabled:opacity-60 ${
+                          session.result.tags?.includes(topic.slug)
+                            ? "bg-indigo-50 text-indigo-700 ring-1 ring-inset ring-indigo-200"
+                            : "bg-slate-100 text-slate-600 hover:bg-indigo-50 hover:text-indigo-700"
+                        }`}
+                      >
+                        {session.result.tags?.includes(topic.slug) ? (
+                          <>
+                            <Check className="h-3 w-3" aria-hidden="true" />
+                            <span>Following</span>
+                          </>
+                        ) : (
+                          <>
+                            <Plus className="h-3 w-3" aria-hidden="true" />
+                            <span>Follow</span>
+                          </>
+                        )}
+                      </button>
+                    )}
+                  </div>
                   <p className="line-clamp-2 text-xs leading-relaxed text-slate-500">
                     {topic.description}
                   </p>

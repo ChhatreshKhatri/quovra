@@ -18,7 +18,7 @@ import { ThreadSummary } from "@/components/ThreadSummary";
 import { MarkdownText } from "@/components/MarkdownText";
 import { SmartTextarea } from "@/components/SmartTextarea";
 import { useAuth } from "@/components/AuthProvider";
-import { isSaved, subscribeSaved, toggleSaved } from "@/lib/saved";
+import { isSaved, subscribeSaved, syncSavedFromServer, toggleSaved } from "@/lib/saved";
 import { LABELS, LIMITS } from "@/lib/constants";
 import { getPostTypeMeta, estimateReadTime } from "@/lib/postTypes";
 import { getPostUrl } from "@/lib/slug";
@@ -91,9 +91,13 @@ export function PostDetailClient() {
 
   useEffect(() => {
     const uid = session?.result._id ?? null;
+    const token = session?.token ?? null;
     const sync = () => setBookmarked(isSaved(id, uid));
     const timer = setTimeout(sync, 0);
     const unsub = subscribeSaved(sync);
+    if (uid && token) {
+      void syncSavedFromServer(token, uid);
+    }
     return () => {
       clearTimeout(timer);
       unsub();
@@ -105,7 +109,7 @@ export function PostDetailClient() {
       router.push(`/auth?next=${encodeURIComponent(`/questions/${id}`)}`);
       return;
     }
-    setBookmarked(toggleSaved(id, session.result._id));
+    setBookmarked(toggleSaved(id, session.result._id, session.token));
   };
 
   const refreshPost = useCallback(() => {

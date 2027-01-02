@@ -152,6 +152,7 @@ erDiagram
     string password "bcrypt hash"
     string about
     string[] tags "interest topics (up to 8)"
+    string[] savedPosts "private saved post IDs (up to 200)"
     Date joinedOn
   }
 
@@ -216,6 +217,10 @@ erDiagram
 | `POST` | `/api/user/logout` | Public | Clear `HttpOnly` `quovra_token` cookie (`maxAge: 0`) |
 | `GET` | `/api/user/getAllUsers` | Public | Return public user profiles (no password/email) |
 | `PATCH` | `/api/user/update/[id]` | **Owner** | Update profile name, bio, and interest topics |
+| `GET` | `/api/user/saved` | **Yes** | Fetch saved post IDs (or `?full=1` for saved posts in newest-first order) |
+| `PATCH` | `/api/user/saved` | **Yes** | Atomically toggle a post ID via `$addToSet` / `$pull` (max 200) |
+| `DELETE` | `/api/user/saved` | **Yes** | Clear all saved posts for the authenticated user |
+| `PATCH` | `/api/user/topics` | **Yes** | Atomically follow/unfollow a topic via `$addToSet` / `$pull` on `User.tags` (max 8) |
 
 *\*Rate-limited via `lib/rateLimit.ts` (sliding window per IP).*
 
@@ -302,7 +307,7 @@ sequenceDiagram
 
 - **`useInfiniteScroll` ([useInfiniteScroll.ts](file:///D:/Code/Projects/quovra/lib/useInfiniteScroll.ts)):** Shared `IntersectionObserver` hook (`rootMargin: "240px"`), paired with [FeedFooter.tsx](file:///D:/Code/Projects/quovra/components/FeedFooter.tsx). Wired into `PostsFeed`, `/search` (posts + topics), `/topics/[slug]`, and `/saved`.
 - **`useLiveRefresh` ([useLiveRefresh.ts](file:///D:/Code/Projects/quovra/lib/useLiveRefresh.ts)):** Periodically polls active views (e.g., 15s) and refreshes on tab focus so edits from other users/devices appear automatically.
-- **Auth-scoped Saved posts ([saved.ts](file:///D:/Code/Projects/quovra/lib/saved.ts)):** Stored in `localStorage` under `quovra-saved:<userId>`. Returns `[]` when signed out; clicking Save while signed out redirects to `/auth?next=...`.
+- **DB-synced Saved posts ([saved.ts](file:///D:/Code/Projects/quovra/lib/saved.ts)):** Stored privately on `User.savedPosts` in MongoDB (atomic `$addToSet` / `$pull`, capped at `200`, never exposed in public profiles) with an optimistic `localStorage` cache (`quovra-saved:<userId>`) for instant UI feedback and rollback on error. `/saved` fetches only saved posts via `GET /api/user/saved?full=1`.
 
 ---
 

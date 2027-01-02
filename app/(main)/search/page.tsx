@@ -298,7 +298,16 @@ function SearchResultsKeyed() {
 
 export default function SearchPage() {
   return (
-    <Suspense fallback={<div className="flex-1 text-sm text-slate-500">Loading...</div>}>
+    <Suspense
+      fallback={
+        <div className="min-w-0 flex-1 space-y-4">
+          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900">
+            Search
+          </h1>
+          <div className="h-28 animate-pulse rounded-2xl border border-slate-200 bg-white" />
+        </div>
+      }
+    >
       <SearchResultsKeyed />
     </Suspense>
   );

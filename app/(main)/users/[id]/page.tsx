@@ -7,7 +7,7 @@ import { Pencil, X } from "lucide-react";
 import { PostCard } from "@/components/PostCard";
 import { SmartTextarea } from "@/components/SmartTextarea";
 import { useAuth } from "@/components/AuthProvider";
-import { getSavedIds, subscribeSaved } from "@/lib/saved";
+import { getSavedIds, subscribeSaved, syncSavedFromServer } from "@/lib/saved";
 import { LABELS } from "@/lib/constants";
 import { formatTimeAgo } from "@/lib/time";
 import type { QuestionItem, UserProfile } from "@/types";
@@ -24,9 +24,13 @@ export default function UserProfilePage() {
 
   useEffect(() => {
     const uid = session?.result._id ?? null;
+    const token = session?.token ?? null;
     const sync = () => setSavedIds(getSavedIds(uid));
     const timer = setTimeout(sync, 0);
     const unsub = subscribeSaved(sync);
+    if (uid && token) {
+      void syncSavedFromServer(token, uid);
+    }
     return () => {
       clearTimeout(timer);
       unsub();

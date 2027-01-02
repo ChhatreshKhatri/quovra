@@ -6,7 +6,7 @@ import { Bookmark, Trash2 } from "lucide-react";
 import { PostCard } from "@/components/PostCard";
 import { FeedFooter } from "@/components/FeedFooter";
 import { useAuth } from "@/components/AuthProvider";
-import { clearSaved, getSavedIds, subscribeSaved, toggleSaved } from "@/lib/saved";
+import { clearSaved, subscribeSaved, toggleSaved } from "@/lib/saved";
 import { LABELS, ROUTES } from "@/lib/constants";
 import { useInfiniteScroll } from "@/lib/useInfiniteScroll";
 import type { QuestionItem } from "@/types";
@@ -14,43 +14,50 @@ import type { QuestionItem } from "@/types";
 export default function SavedPage() {
   const { session, ready } = useAuth();
   const userId = session?.result._id ?? null;
+  const token = session?.token ?? null;
 
-  const [savedIds, setSavedIds] = useState<string[]>([]);
-  const [allQuestions, setAllQuestions] = useState<QuestionItem[]>([]);
+  const [savedQuestions, setSavedQuestions] = useState<QuestionItem[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    const sync = () => setSavedIds(getSavedIds(userId));
-    const initTimer = setTimeout(sync, 0);
-    const unsub = subscribeSaved(sync);
-
-    if (!userId) {
-      return () => {
-        clearTimeout(initTimer);
-        unsub();
-      };
+    if (!userId || !token) {
+      const t = setTimeout(() => setLoading(false), 0);
+      return () => clearTimeout(t);
     }
 
-    fetch("/api/questions/get", { cache: "no-store" })
-      .then((res) => res.json())
-      .then((data) => setAllQuestions(Array.isArray(data) ? data : []))
-      .catch(() => setAllQuestions([]))
-      .finally(() => setLoading(false));
+    let cancelled = false;
+    const fetchSaved = () => {
+      fetch("/api/user/saved?full=1", {
+        headers: { Authorization: `Bearer ${token}` },
+        cache: "no-store",
+      })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          if (!cancelled && Array.isArray(data?.posts)) {
+            setSavedQuestions(data.posts);
+          }
+        })
+        .catch(() => {
+          if (!cancelled) setSavedQuestions([]);
+        })
+        .finally(() => {
+          if (!cancelled) setLoading(false);
+        });
+    };
+
+    fetchSaved();
+    const unsub = subscribeSaved(fetchSaved);
 
     return () => {
-      clearTimeout(initTimer);
+      cancelled = true;
       unsub();
     };
-  }, [userId]);
-
-  const savedQuestions = useMemo(() => {
-    const idSet = new Set(savedIds);
-    return allQuestions.filter((q) => idSet.has(q._id));
-  }, [allQuestions, savedIds]);
+  }, [userId, token]);
 
   const handleClearAll = () => {
-    if (!userId || !confirm("Remove all saved posts for this account?")) return;
-    clearSaved(userId);
+    if (!userId || !token || !confirm("Remove all saved posts for this account?")) return;
+    setSavedQuestions([]);
+    clearSaved(userId, token);
   };
 
   const { visibleCount, hasMore, loadMore, sentinelRef } = useInfiniteScroll(
@@ -142,7 +149,10 @@ export default function SavedPage() {
                 <div className="flex justify-end pr-1">
                   <button
                     type="button"
-                    onClick={() => toggleSaved(question._id, userId)}
+                    onClick={() => {
+                      setSavedQuestions((prev) => prev.filter((q) => q._id !== question._id));
+                      toggleSaved(question._id, userId, token);
+                    }}
                     className="inline-flex items-center gap-1 text-xs font-medium text-slate-500 hover:text-red-600 transition cursor-pointer"
                   >
                     <Bookmark className="h-3 w-3 fill-current" aria-hidden="true" />
